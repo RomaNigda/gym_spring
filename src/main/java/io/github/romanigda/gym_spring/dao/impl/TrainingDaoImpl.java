@@ -37,8 +37,8 @@ public class TrainingDaoImpl implements TrainingDao {
     }
 
     @Override
-    public List<Training> findTraineeTrainings(String traineeUsername, LocalDate fromDate, LocalDate toDate,
-                                               String trainerName, String trainingTypeName) {
+    public List<Training> findTrainingsByTrainee(String traineeUsername, LocalDate fromDate, LocalDate toDate,
+                                                 String trainerName, String trainingTypeName) {
         return find(traineeUsername, "trainee", fromDate, toDate, (cb, ctx, predicates) -> {
             if (hasText(trainerName)) {
                 predicates.add(nameMatches(cb, ctx.trainer(), containsPattern(trainerName)));
@@ -51,8 +51,8 @@ public class TrainingDaoImpl implements TrainingDao {
     }
 
     @Override
-    public List<Training> findTrainerTrainings(String trainerUsername, LocalDate fromDate, LocalDate toDate,
-                                               String traineeName) {
+    public List<Training> findTrainingsByTrainer(String trainerUsername, LocalDate fromDate, LocalDate toDate,
+                                                 String traineeName) {
         return find(trainerUsername, "trainer", fromDate, toDate, (cb, ctx, predicates) -> {
             if (hasText(traineeName)) {
                 predicates.add(nameMatches(cb, ctx.trainee(), containsPattern(traineeName)));

@@ -129,7 +129,7 @@ class TrainingServiceImplTest {
         List<Training> expected = List.of(new Training());
         LocalDate from = LocalDate.of(2026, 1, 1);
         LocalDate to = LocalDate.of(2026, 1, 31);
-        when(trainingDao.findTraineeTrainings("Jane.Smith", from, to, "John", "CARDIO")).thenReturn(expected);
+        when(trainingDao.findTrainingsByTrainee("Jane.Smith", from, to, "John", "CARDIO")).thenReturn(expected);
 
         // Act
         List<Training> result = trainingService.selectTraineeTrainings("Jane.Smith",
@@ -142,14 +142,14 @@ class TrainingServiceImplTest {
     @Test
     void selectTraineeTrainingsWithoutCriteriaDoesNotFilter() {
         // Arrange
-        when(trainingDao.findTraineeTrainings("Jane.Smith", null, null, null, null)).thenReturn(List.of());
+        when(trainingDao.findTrainingsByTrainee("Jane.Smith", null, null, null, null)).thenReturn(List.of());
 
         // Act
         List<Training> result = trainingService.selectTraineeTrainings("Jane.Smith", null);
 
         // Assert
         assertTrue(result.isEmpty());
-        verify(trainingDao).findTraineeTrainings("Jane.Smith", null, null, null, null);
+        verify(trainingDao).findTrainingsByTrainee("Jane.Smith", null, null, null, null);
     }
 
     @Test
@@ -157,7 +157,7 @@ class TrainingServiceImplTest {
         // Arrange
         List<Training> expected = List.of(new Training());
         LocalDate from = LocalDate.of(2026, 1, 1);
-        when(trainingDao.findTrainerTrainings("John.Doe", from, null, "Jane")).thenReturn(expected);
+        when(trainingDao.findTrainingsByTrainer("John.Doe", from, null, "Jane")).thenReturn(expected);
 
         // Act
         List<Training> result = trainingService.selectTrainerTrainings("John.Doe",

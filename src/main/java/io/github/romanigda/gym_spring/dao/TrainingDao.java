@@ -9,10 +9,10 @@ public interface TrainingDao {
     Training save(Training training);
 
     /** All criteria except the username are optional; {@code null} means "do not filter". */
-    List<Training> findTraineeTrainings(String traineeUsername, LocalDate fromDate, LocalDate toDate,
-                                        String trainerName, String trainingTypeName);
+    List<Training> findTrainingsByTrainee(String traineeUsername, LocalDate fromDate, LocalDate toDate,
+                                          String trainerName, String trainingTypeName);
 
     /** All criteria except the username are optional; {@code null} means "do not filter". */
-    List<Training> findTrainerTrainings(String trainerUsername, LocalDate fromDate, LocalDate toDate,
-                                        String traineeName);
+    List<Training> findTrainingsByTrainer(String trainerUsername, LocalDate fromDate, LocalDate toDate,
+                                          String traineeName);
 }

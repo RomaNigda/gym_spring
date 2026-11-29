@@ -67,7 +67,7 @@ public class TrainingServiceImpl implements TrainingService {
         String username = ServiceValidation.requireText(traineeUsername, "trainee username");
         TraineeTrainingCriteria filter = criteria == null ? TraineeTrainingCriteria.empty() : criteria;
         validateDateRange(filter.fromDate(), filter.toDate());
-        List<Training> trainings = trainingDao.findTraineeTrainings(username, filter.fromDate(), filter.toDate(),
+        List<Training> trainings = trainingDao.findTrainingsByTrainee(username, filter.fromDate(), filter.toDate(),
                 filter.trainerName(), filter.trainingTypeName());
         log.debug("Found {} trainings for trainee {}", trainings.size(), username);
         return trainings;
@@ -79,7 +79,7 @@ public class TrainingServiceImpl implements TrainingService {
         String username = ServiceValidation.requireText(trainerUsername, "trainer username");
         TrainerTrainingCriteria filter = criteria == null ? TrainerTrainingCriteria.empty() : criteria;
         validateDateRange(filter.fromDate(), filter.toDate());
-        List<Training> trainings = trainingDao.findTrainerTrainings(username, filter.fromDate(), filter.toDate(),
+        List<Training> trainings = trainingDao.findTrainingsByTrainer(username, filter.fromDate(), filter.toDate(),
                 filter.traineeName());
         log.debug("Found {} trainings for trainer {}", trainings.size(), username);
         return trainings;

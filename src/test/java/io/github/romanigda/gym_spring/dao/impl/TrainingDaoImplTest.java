@@ -43,12 +43,12 @@ class TrainingDaoImplTest {
     }
 
     private List<String> traineeNames(String username, LocalDate from, LocalDate to, String trainer, String type) {
-        return db.inTransaction(() -> dao.findTraineeTrainings(username, from, to, trainer, type)).stream()
+        return db.inTransaction(() -> dao.findTrainingsByTrainee(username, from, to, trainer, type)).stream()
                 .map(Training::getTrainingName).toList();
     }
 
     private List<String> trainerNames(String username, LocalDate from, LocalDate to, String trainee) {
-        return db.inTransaction(() -> dao.findTrainerTrainings(username, from, to, trainee)).stream()
+        return db.inTransaction(() -> dao.findTrainingsByTrainer(username, from, to, trainee)).stream()
                 .map(Training::getTrainingName).toList();
     }
 
@@ -72,7 +72,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsWithoutFiltersReturnsAllOrderedByDate() {
+    void findTrainingsByTraineeWithoutFiltersReturnsAllOrderedByDate() {
         // Arrange
         // (trainings are persisted in setUp)
 
@@ -84,7 +84,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsFiltersByDateRangeInclusively() {
+    void findTrainingsByTraineeFiltersByDateRangeInclusively() {
         // Arrange
         LocalDate from = LocalDate.of(2025, 2, 1);
         LocalDate to = LocalDate.of(2025, 3, 1);
@@ -97,7 +97,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsFiltersByFromDateOnly() {
+    void findTrainingsByTraineeFiltersByFromDateOnly() {
         // Arrange
         LocalDate from = LocalDate.of(2025, 2, 2);
 
@@ -109,7 +109,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsFiltersByToDateOnly() {
+    void findTrainingsByTraineeFiltersByToDateOnly() {
         // Arrange
         LocalDate to = LocalDate.of(2025, 1, 31);
 
@@ -121,7 +121,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsFiltersByTrainerNameOrUsernameIgnoringCase() {
+    void findTrainingsByTraineeFiltersByTrainerNameOrUsernameIgnoringCase() {
         // Arrange
         // (john has trainings with jane.roe and bob.smith)
 
@@ -135,7 +135,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsFiltersByTrainingTypeIgnoringCase() {
+    void findTrainingsByTraineeFiltersByTrainingTypeIgnoringCase() {
         // Arrange
         String type = " cardio ";
 
@@ -147,7 +147,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsIgnoresBlankOptionalFilters() {
+    void findTrainingsByTraineeIgnoresBlankOptionalFilters() {
         // Arrange
         // (blank strings mean "do not filter")
 
@@ -159,7 +159,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsCombinesFilters() {
+    void findTrainingsByTraineeCombinesFilters() {
         // Arrange
         LocalDate from = LocalDate.of(2025, 1, 15);
 
@@ -171,7 +171,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTraineeTrainingsReturnsEmptyForUnknownTrainee() {
+    void findTraineeTrainingsReturnsEmptyForUnknownByTrainee() {
         // Arrange
         String username = "nobody";
 
@@ -183,7 +183,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTrainerTrainingsWithoutFiltersReturnsAllOrderedByDate() {
+    void findTrainingsByTrainerWithoutFiltersReturnsAllOrderedByDate() {
         // Arrange
         // (jane trains john twice and mary once)
 
@@ -195,7 +195,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTrainerTrainingsFiltersByDateRange() {
+    void findTrainingsByTrainerFiltersByDateRange() {
         // Arrange
         LocalDate from = LocalDate.of(2025, 1, 15);
         LocalDate to = LocalDate.of(2025, 2, 10);
@@ -208,7 +208,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTrainerTrainingsFiltersByTraineeNameIgnoringCase() {
+    void findTrainingsByTrainerFiltersByTraineeNameIgnoringCase() {
         // Arrange
         String traineeName = "MARY major";
 
@@ -220,7 +220,7 @@ class TrainingDaoImplTest {
     }
 
     @Test
-    void findTrainerTrainingsReturnsEmptyForUnknownTrainer() {
+    void findTrainerTrainingsReturnsEmptyForUnknownByTrainer() {
         // Arrange
         String username = "nobody";
 
