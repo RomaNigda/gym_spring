@@ -3,7 +3,9 @@ package io.github.romanigda.gym_spring.facade;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
+import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
+import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.ValidationException;
@@ -13,6 +15,7 @@ import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /** Entry point for all gym operations; everything except profile creation requires valid credentials. */
@@ -38,6 +41,25 @@ public class GymFacade {
 
     public Trainee createTrainee(Trainee trainee) {
         return traineeService.create(trainee);
+    }
+
+    public RegisteredCredentials registerTrainee(String firstName, String lastName,
+                                                  LocalDate dateOfBirth, String address) {
+        Trainee trainee = createTrainee(new Trainee(firstName, lastName, true, dateOfBirth, address));
+        return new RegisteredCredentials(trainee.getUsername(), trainee.getPassword());
+    }
+
+    public RegisteredCredentials registerTrainer(String firstName, String lastName, Long specializationId) {
+        Trainer trainer = createTrainer(new Trainer(firstName, lastName, true, new TrainingType(specializationId, null)));
+        return new RegisteredCredentials(trainer.getUsername(), trainer.getPassword());
+    }
+
+    public void login(String username, String password) {
+        authenticationService.authenticate(username, password);
+    }
+
+    public void changePassword(String username, String oldPassword, String newPassword) {
+        authenticationService.changePassword(username, oldPassword, newPassword);
     }
 
     public void authenticateTrainee(String username, String password) {

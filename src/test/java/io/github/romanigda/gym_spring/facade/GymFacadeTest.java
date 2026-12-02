@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.facade;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
+import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
@@ -12,6 +13,7 @@ import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -56,6 +58,49 @@ class GymFacadeTest {
         // Assert
         assertSame(input, created);
         verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void registerTraineeReturnsGeneratedCredentialsAndPassesOptionalProfileFields() {
+        LocalDate dateOfBirth = LocalDate.of(2000, 1, 2);
+        Trainee created = new Trainee("Jane", "Smith", true, dateOfBirth, "Kyiv");
+        created.setUsername("Jane.Smith");
+        created.setPassword("generated-password");
+        when(traineeService.create(any(Trainee.class))).thenReturn(created);
+
+        assertEquals(new RegisteredCredentials("Jane.Smith", "generated-password"),
+                facade.registerTrainee("Jane", "Smith", dateOfBirth, "Kyiv"));
+
+        var argument = ArgumentCaptor.forClass(Trainee.class);
+        verify(traineeService).create(argument.capture());
+        assertEquals(dateOfBirth, argument.getValue().getDateOfBirth());
+        assertEquals("Kyiv", argument.getValue().getAddress());
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void registerTrainerUsesTheSpecializationIdAndReturnsGeneratedCredentials() {
+        Trainer created = new Trainer("Jane", "Smith", true, new TrainingType(4L, "CARDIO"));
+        created.setUsername("Jane.Smith1");
+        created.setPassword("generated-password");
+        when(trainerService.create(any(Trainer.class))).thenReturn(created);
+
+        assertEquals(new RegisteredCredentials("Jane.Smith1", "generated-password"),
+                facade.registerTrainer("Jane", "Smith", 4L));
+
+        var argument = ArgumentCaptor.forClass(Trainer.class);
+        verify(trainerService).create(argument.capture());
+        assertEquals(4L, argument.getValue().getSpecialization().getId());
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void loginAndPasswordChangeDelegateToTheCommonAuthenticationService() {
+        facade.login("Jane.Smith", "old-password");
+        facade.changePassword("Jane.Smith", "old-password", "new-password");
+
+        verify(authenticationService).authenticate("Jane.Smith", "old-password");
+        verify(authenticationService).changePassword("Jane.Smith", "old-password", "new-password");
     }
 
     @Test

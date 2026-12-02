@@ -2,6 +2,7 @@ package io.github.romanigda.gym_spring.service.impl;
 
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
+import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,17 +22,35 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     @Override
     @Transactional(readOnly = true)
     public void authenticate(String username, String password) {
-        if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            log.warn("Authentication failed: username or password is blank");
-            throw new AuthenticationException("Username and password must not be blank");
-        }
+        requireCredentials(username, password);
         boolean matches = userDao.findByUsername(username.trim())
                 .map(user -> user.getPassword().equals(password))
                 .orElse(false);
         if (!matches) {
-            log.warn("Authentication failed for username {}", username);
+            log.warn("Authentication failed");
             throw new AuthenticationException("Invalid username or password");
         }
-        log.debug("User {} authenticated", username);
+        log.debug("User authenticated");
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(String username, String oldPassword, String newPassword) {
+        requireCredentials(username, oldPassword);
+        if (newPassword == null || newPassword.isBlank() || newPassword.length() > 255) {
+            throw new ValidationException("New password must contain between 1 and 255 characters");
+        }
+        if (!userDao.changePasswordIfCurrent(username.trim(), oldPassword, newPassword)) {
+            log.warn("Password change rejected: invalid current credentials");
+            throw new AuthenticationException("Invalid username or password");
+        }
+        log.info("User password changed");
+    }
+
+    private void requireCredentials(String username, String password) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            log.warn("Authentication failed: username or password is blank");
+            throw new AuthenticationException("Username and password must not be blank");
+        }
     }
 }

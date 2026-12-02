@@ -14,7 +14,15 @@ import java.util.List;
 
 public class GymSpringApplication {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        if (args.length == 1 && "--demo".equals(args[0])) {
+            runDemo();
+            return;
+        }
+        GymRestApplication.main(args);
+    }
+
+    private static void runDemo() {
         try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
             var facade = context.getBean(GymFacade.class);
 

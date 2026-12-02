@@ -19,6 +19,8 @@ services:
   app:
     build: .
     container_name: gym_crm_app
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-gym_crm}
       DB_USERNAME: ${DB_USERNAME:-gym}

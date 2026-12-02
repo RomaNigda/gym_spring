@@ -8,6 +8,8 @@ import java.util.Optional;
 public interface UserDao {
     Optional<User> findByUsername(String username);
 
+    boolean changePasswordIfCurrent(String username, String currentPassword, String newPassword);
+
     boolean existsByUsername(String username);
 
     /** Returns all usernames that start with the given prefix (used for serial-number generation). */
