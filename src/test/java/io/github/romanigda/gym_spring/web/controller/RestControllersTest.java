@@ -1,4 +1,4 @@
-package io.github.romanigda.gym_spring.web;
+package io.github.romanigda.gym_spring.web.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
@@ -6,6 +6,9 @@ import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

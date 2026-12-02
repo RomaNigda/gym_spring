@@ -1,4 +1,4 @@
-package io.github.romanigda.gym_spring.web;
+package io.github.romanigda.gym_spring.web.filter;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,8 +17,8 @@ import java.util.concurrent.TimeUnit;
 
 public class RestRequestLoggingFilter extends OncePerRequestFilter {
     public static final String TRANSACTION_HEADER = "X-Transaction-Id";
-    static final String TRANSACTION_ID = "transactionId";
-    static final String RESPONSE_MESSAGE = RestRequestLoggingFilter.class.getName() + ".responseMessage";
+    public static final String TRANSACTION_ID = "transactionId";
+    public static final String RESPONSE_MESSAGE = RestRequestLoggingFilter.class.getName() + ".responseMessage";
     private static final Logger log = LoggerFactory.getLogger(RestRequestLoggingFilter.class);
 
     @Override

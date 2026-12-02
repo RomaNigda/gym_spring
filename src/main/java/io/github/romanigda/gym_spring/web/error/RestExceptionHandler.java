@@ -1,9 +1,12 @@
-package io.github.romanigda.gym_spring.web;
+package io.github.romanigda.gym_spring.web.error;
 
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.dto.ApiError;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,8 +86,5 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         responseHeaders.setCacheControl(CacheControl.noStore());
         return new ResponseEntity<>(new ApiError(message, MDC.get(RestRequestLoggingFilter.TRANSACTION_ID), fields),
                 responseHeaders, status);
-    }
-
-    public record ApiError(String message, String transactionId, List<String> fields) {
     }
 }

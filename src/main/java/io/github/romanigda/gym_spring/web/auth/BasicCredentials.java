@@ -1,14 +1,16 @@
-package io.github.romanigda.gym_spring.web;
+package io.github.romanigda.gym_spring.web.auth;
 
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
-record BasicCredentials(String username, String password) {
-    static final String CHALLENGE = "Basic realm=\"gym\", charset=\"UTF-8\"";
+public record BasicCredentials(String username, String password) {
+    public static final String CHALLENGE = "Basic realm=\"gym\", charset=\"UTF-8\"";
 
-    static BasicCredentials parse(String header) {
+    public static final String USERNAME_PATTERN = "[^:\\p{javaISOControl}]*";
+
+    public static BasicCredentials parse(String header) {
         if (header == null || !header.regionMatches(true, 0, "Basic ", 0, 6)) {
             throw new AuthenticationException("Basic credentials required");
         }

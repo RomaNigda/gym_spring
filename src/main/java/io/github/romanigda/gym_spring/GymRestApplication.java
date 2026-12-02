@@ -1,7 +1,7 @@
 package io.github.romanigda.gym_spring;
 
 import io.github.romanigda.gym_spring.config.AppConfig;
-import io.github.romanigda.gym_spring.web.RestRequestLoggingFilter;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
 import org.apache.catalina.startup.Tomcat;
