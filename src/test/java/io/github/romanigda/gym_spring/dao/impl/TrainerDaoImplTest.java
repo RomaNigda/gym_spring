@@ -1,116 +1,156 @@
 package io.github.romanigda.gym_spring.dao.impl;
 
+import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
-import io.github.romanigda.gym_spring.storage.Storage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.DefaultResourceLoader;
 
+import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrainerDaoImplTest {
+    private DaoTestSupport db;
     private TrainerDaoImpl dao;
+    private TrainingType yoga;
 
     @BeforeEach
     void setUp() {
-        Storage storage = new Storage(new ConcurrentHashMap<>(), new ConcurrentHashMap<>(),
-                new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new DefaultResourceLoader());
-        dao = new TrainerDaoImpl(storage);
+        db = new DaoTestSupport();
+        dao = new TrainerDaoImpl(db.sessionFactory());
+        yoga = db.inTransaction(() -> db.persistTrainingType("YOGA"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        db.close();
     }
 
     @Test
-    void saveGeneratesAnIdAndStoresTheTrainer() {
+    void savePersistsTrainerWithSpecialization() {
         // Arrange
-        Trainer trainer = trainer(101L, "trainer.one");
+        Trainer trainer = new Trainer("Jane", "Roe", true, yoga);
+        trainer.setUsername("jane.roe");
+        trainer.setPassword("secret");
 
         // Act
-        Trainer saved = dao.save(trainer);
+        db.inTransaction(() -> dao.save(trainer));
 
         // Assert
-        assertEquals(1L, saved.getUserId());
-        assertEquals("trainer.one", dao.findById(saved.getUserId()).orElseThrow().getUsername());
-        assertEquals(Set.of(TrainingType.STRENGTH), saved.getTrainingTypes());
+        Trainer found = db.inTransaction(() -> dao.findByUsername("jane.roe").orElseThrow());
+        assertNotNull(found.getId());
+        assertEquals("YOGA", found.getSpecialization().getTrainingTypeName());
     }
 
     @Test
-    void updateReplacesAnExistingTrainer() {
+    void updateMergesChanges() {
         // Arrange
-        Trainer saved = dao.save(trainer(101L, "trainer.one"));
-        Trainer updated = trainer(saved.getUserId(), "trainer.updated");
+        db.inTransaction(() -> db.persistTrainer("Jane", "Roe", "jane.roe", yoga));
+        Trainer detached = db.inTransaction(() -> dao.findByUsername("jane.roe").orElseThrow());
+        detached.setFirstName("Janet");
+        detached.setActive(false);
 
         // Act
-        dao.update(updated);
+        db.inTransaction(() -> dao.update(detached));
 
         // Assert
-        assertEquals(updated, dao.findById(saved.getUserId()).orElseThrow());
-        assertEquals(updated, dao.findByUsername("trainer.updated").orElseThrow());
-        assertTrue(dao.findByUsername("trainer.one").isEmpty());
+        Trainer reloaded = db.inTransaction(() -> dao.findByUsername("jane.roe").orElseThrow());
+        assertEquals("Janet", reloaded.getFirstName());
+        assertEquals(false, reloaded.getActive());
     }
 
     @Test
-    void updateThrowsWhenTheTrainerDoesNotExist() {
+    void findByUsernameLoadsAssignedTrainees() {
         // Arrange
-        Trainer missing = trainer(999L, "missing");
+        db.inTransaction(() -> {
+            Trainer trainer = db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
+            Trainee trainee = db.persistTrainee("John", "Doe", "john.doe");
+            trainee.getTrainers().add(trainer);
+        });
 
         // Act
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> dao.update(missing));
+        Trainer found = db.inTransaction(() -> dao.findByUsername("jane.roe").orElseThrow());
 
         // Assert
-        assertEquals("Trainer not found: 999", exception.getMessage());
+        assertEquals(1, found.getTrainees().size());
+        assertEquals("john.doe", found.getTrainees().iterator().next().getUsername());
     }
 
     @Test
-    void deleteRemovesAnExistingTrainer() {
+    void findByUsernameReturnsEmptyWhenMissing() {
         // Arrange
-        Trainer saved = dao.save(trainer(101L, "trainer.one"));
+        db.inTransaction(() -> db.persistTrainer("Jane", "Roe", "jane.roe", yoga));
 
         // Act
-        dao.delete(saved.getUserId());
+        boolean empty = db.inTransaction(() -> dao.findByUsername("missing").isEmpty());
 
         // Assert
-        assertTrue(dao.findById(saved.getUserId()).isEmpty());
-        assertTrue(dao.findByUsername("trainer.one").isEmpty());
+        assertTrue(empty);
     }
 
     @Test
-    void deleteThrowsWhenTheTrainerDoesNotExist() {
+    void findByUsernamesReturnsOnlyMatchingTrainers() {
         // Arrange
-        Long missingId = 999L;
+        db.inTransaction(() -> {
+            db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
+            db.persistTrainer("Bob", "Smith", "bob.smith", yoga);
+            db.persistTrainer("Ann", "Lee", "ann.lee", yoga);
+        });
 
         // Act
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> dao.delete(missingId));
+        List<Trainer> result = db.inTransaction(() -> dao.findByUsernames(Set.of("jane.roe", "ann.lee", "nobody")));
 
         // Assert
-        assertEquals("Trainer not found: 999", exception.getMessage());
+        assertEquals(Set.of("jane.roe", "ann.lee"),
+                Set.copyOf(result.stream().map(Trainer::getUsername).toList()));
     }
 
     @Test
-    void findMethodsReturnMatchingTrainersAndFindAllIsReadOnly() {
+    void findByUsernamesReturnsEmptyListForEmptyInput() {
         // Arrange
-        Trainer saved = dao.save(trainer(101L, "trainer.one"));
+        db.inTransaction(() -> db.persistTrainer("Jane", "Roe", "jane.roe", yoga));
 
         // Act
-        var all = dao.findAll();
+        List<Trainer> result = db.inTransaction(() -> dao.findByUsernames(List.of()));
 
         // Assert
-        assertEquals(saved, dao.findById(saved.getUserId()).orElseThrow());
-        assertEquals(saved, dao.findByUsername("trainer.one").orElseThrow());
-        assertTrue(dao.findById(999L).isEmpty());
-        assertTrue(dao.findByUsername("missing").isEmpty());
-        assertTrue(all.contains(saved));
-        assertThrows(UnsupportedOperationException.class, () -> all.add(trainer(2L, "another")));
+        assertTrue(result.isEmpty());
     }
 
-    private Trainer trainer(Long id, String username) {
-        return new Trainer("Trainer", "Test", username, "password", true,
-                Set.of(TrainingType.STRENGTH), id);
+    @Test
+    void findTrainersNotAssignedToTraineeExcludesAssignedAndSortsByUsername() {
+        // Arrange
+        db.inTransaction(() -> {
+            Trainer assigned = db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
+            db.persistTrainer("Zed", "Zeta", "zed.zeta", yoga);
+            db.persistTrainer("Ann", "Lee", "ann.lee", yoga);
+            db.persistTrainee("John", "Doe", "john.doe").getTrainers().add(assigned);
+        });
+
+        // Act
+        List<Trainer> result = db.inTransaction(() -> dao.findTrainersNotAssignedToTrainee("john.doe"));
+
+        // Assert
+        assertEquals(List.of("ann.lee", "zed.zeta"), result.stream().map(Trainer::getUsername).toList());
+    }
+
+    @Test
+    void findTrainersNotAssignedToUnknownTraineeReturnsAllTrainers() {
+        // Arrange
+        db.inTransaction(() -> {
+            db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
+            db.persistTrainer("Ann", "Lee", "ann.lee", yoga);
+        });
+
+        // Act
+        List<Trainer> result = db.inTransaction(() -> dao.findTrainersNotAssignedToTrainee("unknown"));
+
+        // Assert
+        assertEquals(2, result.size());
     }
 }

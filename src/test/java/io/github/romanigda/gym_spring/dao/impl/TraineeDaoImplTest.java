@@ -1,117 +1,153 @@
 package io.github.romanigda.gym_spring.dao.impl;
 
 import io.github.romanigda.gym_spring.domain.Trainee;
-import io.github.romanigda.gym_spring.storage.Storage;
+import io.github.romanigda.gym_spring.domain.Trainer;
+import io.github.romanigda.gym_spring.domain.Training;
+import io.github.romanigda.gym_spring.domain.TrainingType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.DefaultResourceLoader;
 
 import java.time.LocalDate;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TraineeDaoImplTest {
+    private DaoTestSupport db;
     private TraineeDaoImpl dao;
 
     @BeforeEach
     void setUp() {
-        Storage storage = new Storage(new ConcurrentHashMap<>(), new ConcurrentHashMap<>(),
-                new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new DefaultResourceLoader());
-        dao = new TraineeDaoImpl(storage);
+        db = new DaoTestSupport();
+        dao = new TraineeDaoImpl(db.sessionFactory());
+    }
+
+    @AfterEach
+    void tearDown() {
+        db.close();
     }
 
     @Test
-    void saveGeneratesAnIdAndStoresTheTrainee() {
+    void saveTraineeWithTrainersPersistsAssignments() {
         // Arrange
-        Trainee trainee = trainee(101L, "trainee.one");
+        Trainee trainee = DaoTestSupport.newTrainee("John", "Doe", "john.doe");
+        db.inTransaction(() -> {
+            TrainingType type = db.persistTrainingType("YOGA");
+            trainee.getTrainers().add(db.persistTrainer("Jane", "Roe", "jane.roe", type));
+            trainee.getTrainers().add(db.persistTrainer("Bob", "Smith", "bob.smith", type));
+        });
 
         // Act
-        Trainee saved = dao.save(trainee);
+        db.inTransaction(() -> dao.save(trainee));
 
         // Assert
-        assertEquals(1L, saved.getUserId());
-        assertEquals("trainee.one", dao.findById(saved.getUserId()).orElseThrow().getUsername());
-        assertEquals(1990, saved.getDateOfBirth().getYear());
+        Trainee found = db.inTransaction(() -> dao.findByUsername("john.doe").orElseThrow());
+        assertNotNull(found.getId());
+        Set<String> usernames = found.getTrainers().stream().map(Trainer::getUsername).collect(Collectors.toSet());
+        assertEquals(Set.of("jane.roe", "bob.smith"), usernames);
     }
 
     @Test
-    void updateReplacesAnExistingTrainee() {
+    void deleteTraineeWithTrainersRemovesTraineeAndKeepsTrainers() {
         // Arrange
-        Trainee saved = dao.save(trainee(101L, "trainee.one"));
-        Trainee updated = trainee(saved.getUserId(), "trainee.updated");
+        Trainee trainee = DaoTestSupport.newTrainee("John", "Doe", "john.doe");
+        db.inTransaction(() -> {
+            TrainingType type = db.persistTrainingType("YOGA");
+            trainee.getTrainers().add(db.persistTrainer("Jane", "Roe", "jane.roe", type));
+            trainee.getTrainers().add(db.persistTrainer("Bob", "Smith", "bob.smith", type));
+            dao.save(trainee);
+        });
+        Trainee toDelete = db.inTransaction(() -> dao.findByUsername("john.doe").orElseThrow());
 
         // Act
-        dao.update(updated);
+        db.inTransaction(() -> dao.delete(db.session().merge(toDelete)));
 
         // Assert
-        assertEquals(updated, dao.findById(saved.getUserId()).orElseThrow());
-        assertEquals(updated, dao.findByUsername("trainee.updated").orElseThrow());
-        assertTrue(dao.findByUsername("trainee.one").isEmpty());
+        assertTrue(db.inTransaction(() -> dao.findByUsername("john.doe")).isEmpty());
+        db.inTransaction(() -> {
+            assertEquals(2, db.session().createQuery("from Trainer", Trainer.class).getResultList().size());
+            assertNull(db.session().get(Trainee.class, toDelete.getId()));
+            Number links = (Number) db.session().createNativeQuery("select count(*) from trainee_trainer")
+                    .getSingleResult();
+            assertEquals(0, links.intValue());
+        });
     }
 
     @Test
-    void updateThrowsWhenTheTraineeDoesNotExist() {
+    void deleteTraineeAlsoRemovesTheirTrainings() {
         // Arrange
-        Trainee missing = trainee(999L, "missing");
+        Long[] ids = new Long[2];
+        db.inTransaction(() -> {
+            TrainingType type = db.persistTrainingType("YOGA");
+            Trainee trainee = db.persistTrainee("John", "Doe", "john.doe");
+            Trainer trainer = db.persistTrainer("Jane", "Roe", "jane.roe", type);
+            Training training = db.persistTraining(trainee, trainer, "Morning", type, LocalDate.of(2025, 1, 1));
+            trainee.getTrainings().add(training);
+            ids[0] = trainee.getId();
+            ids[1] = training.getId();
+        });
 
         // Act
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> dao.update(missing));
+        db.inTransaction(() -> dao.delete(db.session().get(Trainee.class, ids[0])));
 
         // Assert
-        assertEquals("Trainee not found: 999", exception.getMessage());
+        db.inTransaction(() -> {
+            assertNull(db.session().get(Training.class, ids[1]));
+            assertEquals(1, db.session().createQuery("from Trainer", Trainer.class).getResultList().size());
+        });
     }
 
     @Test
-    void deleteRemovesAnExistingTrainee() {
+    void updateMergesChangesAndTrainerAssignments() {
         // Arrange
-        Trainee saved = dao.save(trainee(101L, "trainee.one"));
+        db.inTransaction(() -> {
+            TrainingType type = db.persistTrainingType("YOGA");
+            db.persistTrainee("John", "Doe", "john.doe");
+            db.persistTrainer("Jane", "Roe", "jane.roe", type);
+        });
+        Trainee detached = db.inTransaction(() -> dao.findByUsername("john.doe").orElseThrow());
+        detached.setAddress("New street 5");
+        Trainer trainer = db.inTransaction(() ->
+                db.session().createQuery("from Trainer", Trainer.class).getSingleResult());
+        detached.getTrainers().add(trainer);
 
         // Act
-        dao.delete(saved.getUserId());
+        db.inTransaction(() -> dao.update(detached));
 
         // Assert
-        assertTrue(dao.findById(saved.getUserId()).isEmpty());
-        assertTrue(dao.findByUsername("trainee.one").isEmpty());
+        Trainee reloaded = db.inTransaction(() -> dao.findByUsername("john.doe").orElseThrow());
+        assertEquals("New street 5", reloaded.getAddress());
+        assertEquals(1, reloaded.getTrainers().size());
     }
 
     @Test
-    void deleteThrowsWhenTheTraineeDoesNotExist() {
+    void findByUsernameReturnsEmptyWhenTraineeDoesNotExist() {
         // Arrange
-        Long missingId = 999L;
+        db.inTransaction(() -> db.persistTrainee("John", "Doe", "john.doe"));
 
         // Act
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class, () -> dao.delete(missingId));
+        Optional<Trainee> result = db.inTransaction(() -> dao.findByUsername("missing"));
 
         // Assert
-        assertEquals("Trainee not found: 999", exception.getMessage());
+        assertTrue(result.isEmpty());
     }
 
     @Test
-    void findMethodsReturnMatchingTraineesAndFindAllIsReadOnly() {
+    void findByUsernameReturnsTraineeWithoutTrainers() {
         // Arrange
-        Trainee saved = dao.save(trainee(101L, "trainee.one"));
+        db.inTransaction(() -> db.persistTrainee("John", "Doe", "john.doe"));
 
         // Act
-        var all = dao.findAll();
+        Trainee result = db.inTransaction(() -> dao.findByUsername("john.doe").orElseThrow());
 
         // Assert
-        assertEquals(saved, dao.findById(saved.getUserId()).orElseThrow());
-        assertEquals(saved, dao.findByUsername("trainee.one").orElseThrow());
-        assertTrue(dao.findById(999L).isEmpty());
-        assertTrue(dao.findByUsername("missing").isEmpty());
-        assertTrue(all.contains(saved));
-        assertThrows(UnsupportedOperationException.class, () -> all.add(trainee(2L, "another")));
-        assertFalse(all.isEmpty());
-    }
-
-    private Trainee trainee(Long id, String username) {
-        return new Trainee("Trainee", "Test", username, "password", true,
-                LocalDate.of(1990, 1, 1), "address", id);
+        assertEquals("John", result.getFirstName());
+        assertTrue(result.getTrainers().isEmpty());
     }
 }
