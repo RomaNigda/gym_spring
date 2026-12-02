@@ -30,12 +30,13 @@ public class AuthenticationController {
     }
 
     @GetMapping("/auth/login")
-    @Operation(summary = "Verify credentials", security = @SecurityRequirement(name = "basicAuth"), responses = {
-            @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
-            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
-    })
-    public ResponseEntity<Void> login(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+    @Operation(summary = "Verify credentials",
+            security = @SecurityRequirement(name = "basicAuth"),
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
+            })
+    public ResponseEntity<Void> login(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         BasicCredentials credentials = BasicCredentials.parse(authorization);
         facade.login(credentials.username(), credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();

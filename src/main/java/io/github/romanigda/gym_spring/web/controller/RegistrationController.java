@@ -34,8 +34,7 @@ public class RegistrationController {
             @ApiResponse(responseCode = "409", description = "Account creation conflict")
     })
     public ResponseEntity<RegisteredCredentials> registerTrainee(@Valid @RequestBody TraineeRegistrationRequest request) {
-        return created(facade.registerTrainee(
-                request.firstName(), request.lastName(), request.dateOfBirth(), request.address()));
+        return created(facade.registerTrainee(request.firstName(), request.lastName(), request.dateOfBirth(), request.address()));
     }
 
     @PostMapping(path = "/trainers", consumes = MediaType.APPLICATION_JSON_VALUE,
