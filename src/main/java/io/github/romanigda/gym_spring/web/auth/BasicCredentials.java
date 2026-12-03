@@ -1,6 +1,8 @@
 package io.github.romanigda.gym_spring.web.auth;
 
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -9,6 +11,16 @@ public record BasicCredentials(String username, String password) {
     public static final String CHALLENGE = "Basic realm=\"gym\", charset=\"UTF-8\"";
 
     public static final String USERNAME_PATTERN = "[^:\\p{javaISOControl}]*";
+    private static final String REQUIRED_ATTRIBUTE = BasicCredentials.class.getName() + ".required";
+
+    public static BasicCredentials fromRequest(HttpServletRequest request) {
+        request.setAttribute(REQUIRED_ATTRIBUTE, Boolean.TRUE);
+        return parse(request.getHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    public static boolean isRequiredFor(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(REQUIRED_ATTRIBUTE));
+    }
 
     public static BasicCredentials parse(String header) {
         if (header == null || !header.regionMatches(true, 0, "Basic ", 0, 6)) {

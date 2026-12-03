@@ -22,6 +22,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -149,6 +150,33 @@ class TraineeServiceImplTest {
                 () -> traineeService.changePassword("Jane.Smith", blankPassword));
 
         // Assert
+        verifyNoInteractions(traineeDao);
+    }
+
+    @Test
+    void updateProfilePersistsExplicitActivityAndKeepsCredentials() {
+        Trainee existing = trainee("Jane.Smith", true);
+        existing.setAddress("Kyiv");
+        when(traineeDao.findByUsername("Jane.Smith")).thenReturn(Optional.of(existing));
+        when(traineeDao.update(existing)).thenReturn(existing);
+
+        Trainee input = new Trainee("Jane", "Brown", false, null, null);
+        input.setUsername("Jane.Smith");
+        Trainee updated = traineeService.updateProfile(input);
+
+        assertFalse(updated.getActive());
+        assertEquals("Brown", updated.getLastName());
+        assertEquals("Jane.Smith", updated.getUsername());
+        assertEquals("password12", updated.getPassword());
+        assertNull(updated.getAddress());
+    }
+
+    @Test
+    void updateProfileRequiresExplicitActivity() {
+        Trainee input = new Trainee("Jane", "Smith", null, null, null);
+        input.setUsername("Jane.Smith");
+
+        assertThrows(ValidationException.class, () -> traineeService.updateProfile(input));
         verifyNoInteractions(traineeDao);
     }
 

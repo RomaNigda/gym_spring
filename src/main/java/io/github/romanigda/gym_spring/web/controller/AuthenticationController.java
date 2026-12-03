@@ -9,15 +9,14 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -36,8 +35,8 @@ public class AuthenticationController {
                     @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
                     @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
             })
-    public ResponseEntity<Void> login(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        BasicCredentials credentials = BasicCredentials.parse(authorization);
+    public ResponseEntity<Void> login(HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.fromRequest(request);
         facade.login(credentials.username(), credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }

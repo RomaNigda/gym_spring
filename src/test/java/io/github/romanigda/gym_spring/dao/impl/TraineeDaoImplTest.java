@@ -127,6 +127,30 @@ class TraineeDaoImplTest {
     }
 
     @Test
+    void profileUpdateDoesNotOverwriteAPasswordChangedAfterTheProfileWasLoaded() {
+        String username = "john.doe";
+        db.inTransaction(() -> db.persistTrainee("John", "Doe", username));
+
+        db.inTransaction(() -> {
+            Trainee trainee = dao.findByUsername(username).orElseThrow();
+            try (var passwordSession = db.sessionFactory().openSession()) {
+                var passwordTransaction = passwordSession.beginTransaction();
+                passwordSession.createNativeMutationQuery("update users set password = :password where username = :username")
+                        .setParameter("password", "new-password")
+                        .setParameter("username", username)
+                        .executeUpdate();
+                passwordTransaction.commit();
+            }
+            trainee.setLastName("Brown");
+            dao.update(trainee);
+        });
+
+        Trainee reloaded = db.inTransaction(() -> dao.findByUsername(username).orElseThrow());
+        assertEquals("Brown", reloaded.getLastName());
+        assertEquals("new-password", reloaded.getPassword());
+    }
+
+    @Test
     void findByUsernameReturnsEmptyWhenTraineeDoesNotExist() {
         // Arrange
         db.inTransaction(() -> db.persistTrainee("John", "Doe", "john.doe"));

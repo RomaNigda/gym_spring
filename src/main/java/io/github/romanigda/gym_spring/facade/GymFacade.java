@@ -8,11 +8,13 @@ import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
+import io.github.romanigda.gym_spring.exception.AccessDeniedException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
+import io.github.romanigda.gym_spring.util.ServiceValidation;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -80,6 +82,28 @@ public class GymFacade {
     public Trainee selectTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
         return traineeService.selectByUsername(username);
+    }
+
+    public Trainee getTraineeProfile(String username, String authenticatedUsername, String password) {
+        return traineeService.selectByUsername(authenticateProfileOwner(username, authenticatedUsername, password));
+    }
+
+    public Trainee updateTraineeProfile(String username, String authenticatedUsername, String password,
+                                        String firstName, String lastName, LocalDate dateOfBirth,
+                                        String address, Boolean active) {
+        String owner = authenticateProfileOwner(username, authenticatedUsername, password);
+        Trainee trainee = new Trainee(firstName, lastName, active, dateOfBirth, address);
+        trainee.setUsername(owner);
+        return traineeService.updateProfile(trainee);
+    }
+
+    private String authenticateProfileOwner(String username, String authenticatedUsername, String password) {
+        authenticationService.authenticate(authenticatedUsername, password);
+        String profileUsername = ServiceValidation.requireText(username, "username");
+        if (!profileUsername.equals(authenticatedUsername.trim())) {
+            throw new AccessDeniedException("Access to another user's profile is forbidden");
+        }
+        return profileUsername;
     }
 
     public void changeTraineePassword(String username, String oldPassword, String newPassword) {

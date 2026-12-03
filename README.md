@@ -80,6 +80,10 @@ In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets 
 | `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
 | `GET /auth/login` | HTTP Basic credentials in the `Authorization` header | `200` with an empty body |
 | `PUT /users/password` | JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body |
+| `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
+| `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
+
+When updating a profile, omitted optional fields are cleared.
 
 Registration endpoints are public. Password changes authenticate the account
 with the current password in the request body. Login verifies credentials using

@@ -1,5 +1,6 @@
 package io.github.romanigda.gym_spring.web.error;
 
+import io.github.romanigda.gym_spring.exception.AccessDeniedException;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
@@ -33,10 +34,15 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Object> unauthorized(HttpServletRequest request) {
         HttpHeaders headers = new HttpHeaders();
-        if ("GET".equals(request.getMethod())) {
+        if (BasicCredentials.isRequiredFor(request)) {
             headers.set(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE);
         }
         return error(HttpStatus.UNAUTHORIZED, "Authentication failed", headers, List.of(), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> forbidden(HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, "Access denied", new HttpHeaders(), List.of(), request);
     }
 
     @ExceptionHandler(ValidationException.class)

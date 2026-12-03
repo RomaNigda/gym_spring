@@ -15,6 +15,9 @@ public interface TraineeService {
     /** Updates first name, last name, date of birth and address of the trainee identified by username. */
     Trainee update(Trainee trainee);
 
+    /** Updates the same profile fields and the trainee's explicit active status. */
+    Trainee updateProfile(Trainee trainee);
+
     /** Switches the active flag to the opposite value and returns the new state. */
     boolean toggleActive(String username);
 

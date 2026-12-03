@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import java.util.Set;
 @Entity
 @Table(name = "trainee")
 @PrimaryKeyJoinColumn(name = "id")
+@DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor
