@@ -35,6 +35,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -124,11 +125,13 @@ class TraineeProfileControllerTest {
     }
 
     @Test
-    void bothRoutesRequireBasicCredentials() throws Exception {
+    void profileRoutesRequireBasicCredentials() throws Exception {
         mvc.perform(get(PATH, OWNER)).andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
         mvc.perform(put(PATH, OWNER).contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
+        mvc.perform(delete(PATH, OWNER)).andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
         verifyNoInteractions(auth, trainees);
     }
@@ -143,13 +146,35 @@ class TraineeProfileControllerTest {
     }
 
     @Test
-    void authenticatedUsersCannotReadOrUpdateAnotherProfile() throws Exception {
+    void authenticatedUsersCannotAccessAnotherProfile() throws Exception {
         mvc.perform(get(PATH, "Someone.Else").header(HttpHeaders.AUTHORIZATION, AUTHORIZATION))
                 .andExpect(status().isForbidden());
         mvc.perform(put(PATH, "Someone.Else").header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
                 .andExpect(status().isForbidden());
+        mvc.perform(delete(PATH, "Someone.Else").header(HttpHeaders.AUTHORIZATION, AUTHORIZATION))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(trainees);
+    }
+
+    @Test
+    void deleteAuthenticatesTheOwnerAndReturnsAnEmptyResponse() throws Exception {
+        var result = mvc.perform(delete(PATH, OWNER).header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)
+                        .accept(MediaType.TEXT_PLAIN))
+                .andExpect(status().isOk()).andReturn();
+
+        assertEquals("", result.getResponse().getContentAsString());
+        var calls = inOrder(auth, trainees);
+        calls.verify(auth).authenticate(OWNER, PASSWORD);
+        calls.verify(trainees).deleteByUsername(OWNER);
+    }
+
+    @Test
+    void deleteReturnsNotFoundForAnAuthenticatedAccountWithoutATraineeProfile() throws Exception {
+        doThrow(new EntityNotFoundException("No trainee")).when(trainees).deleteByUsername(OWNER);
+
+        mvc.perform(delete(PATH, OWNER).header(HttpHeaders.AUTHORIZATION, AUTHORIZATION))
+                .andExpect(status().isNotFound());
     }
 
     @Test

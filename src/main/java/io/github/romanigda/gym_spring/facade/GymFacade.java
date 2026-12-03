@@ -145,8 +145,11 @@ public class GymFacade {
     }
 
     public void deleteTrainee(String username, String password) {
-        authenticateTrainee(username, password);
-        traineeService.deleteByUsername(username);
+        deleteTraineeProfile(username, username, password);
+    }
+
+    public void deleteTraineeProfile(String username, String authenticatedUsername, String password) {
+        traineeService.deleteByUsername(authenticateProfileOwner(username, authenticatedUsername, password));
     }
 
     public List<Training> selectTraineeTrainings(String username, String password, TraineeTrainingCriteria criteria) {

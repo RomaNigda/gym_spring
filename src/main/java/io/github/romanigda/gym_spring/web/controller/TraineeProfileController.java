@@ -5,6 +5,7 @@ import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping(path = "/trainees/{username}", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping("/trainees/{username}")
 @SecurityRequirement(name = "basicAuth")
 public class TraineeProfileController {
     private final GymFacade facade;
@@ -32,7 +34,7 @@ public class TraineeProfileController {
         this.facade = facade;
     }
 
-    @GetMapping
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Get the authenticated trainee's profile and assigned trainers", responses = {
             @ApiResponse(responseCode = "200", description = "Trainee profile"),
             @ApiResponse(responseCode = "400", description = "Invalid username"),
@@ -49,7 +51,7 @@ public class TraineeProfileController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, false));
     }
 
-    @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Update the authenticated trainee's profile",
             description = "Replaces the editable profile fields. Omitted optional fields are cleared.",
             responses = {
@@ -68,5 +70,22 @@ public class TraineeProfileController {
         var trainee = facade.updateTraineeProfile(username, credentials.username(), credentials.password(),
                 update.firstName(), update.lastName(), update.dateOfBirth(), update.address(), update.isActive());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, true));
+    }
+
+    @DeleteMapping
+    @Operation(summary = "Delete the authenticated trainee's profile and related trainings", responses = {
+            @ApiResponse(responseCode = "200", description = "Trainee profile deleted", content = @Content),
+            @ApiResponse(responseCode = "400", description = "Invalid username"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "Access to another account"),
+            @ApiResponse(responseCode = "404", description = "Trainee profile not found")
+    })
+    public ResponseEntity<Void> deleteProfile(
+            @PathVariable("username") @NotBlank @Size(max = 255)
+            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.fromRequest(request);
+        facade.deleteTraineeProfile(username, credentials.username(), credentials.password());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 }
