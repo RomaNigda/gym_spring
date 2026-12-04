@@ -65,28 +65,17 @@ public class TrainerDaoImpl implements TrainerDao {
 
     @Override
     public List<Trainer> findTrainersNotAssignedToTrainee(String traineeUsername) {
-        return findUnassignedTrainers(traineeUsername, false);
-    }
-
-    @Override
-    public List<Trainer> findActiveTrainersNotAssignedToTrainee(String traineeUsername) {
-        return findUnassignedTrainers(traineeUsername, true);
-    }
-
-    private List<Trainer> findUnassignedTrainers(String traineeUsername, boolean activeOnly) {
         return sessionFactory.getCurrentSession()
                 .createSelectionQuery("""
                         select t from Trainer t
                         join fetch t.specialization
-                        where (:activeOnly = false or t.active = true)
-                        and not exists (
+                        where not exists (
                             select 1 from Trainee te join te.trainers assigned
                             where te.username = :traineeUsername and assigned = t
                         )
                         order by t.username
                         """, Trainer.class)
                 .setParameter("traineeUsername", traineeUsername)
-                .setParameter("activeOnly", activeOnly)
                 .getResultList();
     }
 }

@@ -132,29 +132,6 @@ class TrainerServiceImplTest {
     }
 
     @Test
-    void updateProfileChangesNamesAndActivityAndPreservesSpecialization() {
-        Trainer existing = trainer("John", "Doe", "John.Doe", true, CARDIO);
-        when(trainerDao.findByUsername("John.Doe")).thenReturn(Optional.of(existing));
-        when(trainerDao.update(existing)).thenReturn(existing);
-
-        Trainer updated = trainerService.updateProfile("John.Doe", " Johnny ", "Doer", false);
-
-        assertEquals("Johnny", updated.getFirstName());
-        assertEquals("Doer", updated.getLastName());
-        assertFalse(updated.getActive());
-        assertSame(CARDIO, updated.getSpecialization());
-        assertEquals("John.Doe", updated.getUsername());
-        assertEquals("password12", updated.getPassword());
-        verifyNoInteractions(trainingTypeDao);
-    }
-
-    @Test
-    void updateProfileRequiresAnExplicitActiveStatus() {
-        assertThrows(ValidationException.class, () -> trainerService.updateProfile("John.Doe", "John", "Doe", null));
-        verifyNoInteractions(trainerDao);
-    }
-
-    @Test
     void updateUsesUsernameAndIgnoresInputId() {
         // Arrange
         Trainer existing = trainer("John", "Doe", "John.Doe", true, CARDIO);
@@ -218,15 +195,6 @@ class TrainerServiceImplTest {
 
         // Assert
         assertEquals(trainers, result);
-    }
-
-    @Test
-    void selectActiveNotAssignedToTraineeUsesTheActiveTrainerQuery() {
-        List<Trainer> available = List.of(trainer("Ann", "Lee", "Ann.Lee", true, YOGA));
-        when(traineeDao.findByUsername("Jane.Smith")).thenReturn(Optional.of(new Trainee()));
-        when(trainerDao.findActiveTrainersNotAssignedToTrainee("Jane.Smith")).thenReturn(available);
-
-        assertEquals(available, trainerService.selectActiveNotAssignedToTrainee("Jane.Smith"));
     }
 
     @Test

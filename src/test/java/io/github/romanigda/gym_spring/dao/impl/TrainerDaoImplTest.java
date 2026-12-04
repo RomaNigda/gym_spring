@@ -140,22 +140,6 @@ class TrainerDaoImplTest {
     }
 
     @Test
-    void findActiveUnassignedTrainersExcludesInactiveAndAssignedTrainers() {
-        db.inTransaction(() -> {
-            Trainer assigned = db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
-            db.persistTrainer("Zed", "Zeta", "zed.zeta", yoga);
-            db.persistTrainer("Ann", "Lee", "ann.lee", yoga).setActive(false);
-            db.persistTrainee("John", "Doe", "john.doe").getTrainers().add(assigned);
-        });
-
-        List<Trainer> active = db.inTransaction(() -> dao.findActiveTrainersNotAssignedToTrainee("john.doe"));
-        List<Trainer> all = db.inTransaction(() -> dao.findTrainersNotAssignedToTrainee("john.doe"));
-
-        assertEquals(List.of("zed.zeta"), active.stream().map(Trainer::getUsername).toList());
-        assertEquals(List.of("ann.lee", "zed.zeta"), all.stream().map(Trainer::getUsername).toList());
-    }
-
-    @Test
     void findTrainersNotAssignedToUnknownTraineeReturnsAllTrainers() {
         // Arrange
         db.inTransaction(() -> {

@@ -11,7 +11,6 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,7 +20,6 @@ import java.util.Set;
 @Entity
 @Table(name = "trainer")
 @PrimaryKeyJoinColumn(name = "id")
-@DynamicUpdate
 @Getter
 @Setter
 @NoArgsConstructor

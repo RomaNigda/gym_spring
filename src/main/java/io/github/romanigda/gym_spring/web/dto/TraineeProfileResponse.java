@@ -30,4 +30,16 @@ public record TraineeProfileResponse(
                 trainee.getFirstName(), trainee.getLastName(), trainee.getDateOfBirth(),
                 trainee.getAddress(), trainee.getActive(), trainers);
     }
+
+    public record TrainerSummary(String username, String firstName, String lastName,
+                                 TrainingTypeReference specialization) {
+        private static TrainerSummary from(Trainer trainer) {
+            var type = trainer.getSpecialization();
+            return new TrainerSummary(trainer.getUsername(), trainer.getFirstName(), trainer.getLastName(),
+                    new TrainingTypeReference(type.getId(), type.getTrainingTypeName()));
+        }
+    }
+
+    public record TrainingTypeReference(Long id, String trainingTypeName) {
+    }
 }

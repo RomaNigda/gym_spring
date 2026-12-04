@@ -70,24 +70,6 @@ public class TrainerServiceImpl implements TrainerService {
         existing.setFirstName(trainer.getFirstName().trim());
         existing.setLastName(trainer.getLastName().trim());
         existing.setSpecialization(resolveTrainingType(trainer.getSpecialization()));
-        return saveProfile(existing);
-    }
-
-    @Override
-    public Trainer updateProfile(String username, String firstName, String lastName, Boolean active) {
-        String validFirstName = ServiceValidation.requireText(firstName, "firstName");
-        String validLastName = ServiceValidation.requireText(lastName, "lastName");
-        if (active == null) {
-            throw new ValidationException("isActive is required");
-        }
-        Trainer existing = findExisting(username);
-        existing.setFirstName(validFirstName);
-        existing.setLastName(validLastName);
-        existing.setActive(active);
-        return saveProfile(existing);
-    }
-
-    private Trainer saveProfile(Trainer existing) {
         Trainer updated = trainerDao.update(existing);
         log.info("Updated trainer profile with id {}", updated.getId());
         return updated;
@@ -104,28 +86,14 @@ public class TrainerServiceImpl implements TrainerService {
     @Override
     @Transactional(readOnly = true)
     public List<Trainer> selectNotAssignedToTrainee(String traineeUsername) {
-        String username = requireTrainee(traineeUsername);
-        List<Trainer> trainers = trainerDao.findTrainersNotAssignedToTrainee(username);
-        log.debug("Found {} trainers not assigned to trainee", trainers.size());
-        return trainers;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Trainer> selectActiveNotAssignedToTrainee(String traineeUsername) {
-        String username = requireTrainee(traineeUsername);
-        List<Trainer> trainers = trainerDao.findActiveTrainersNotAssignedToTrainee(username);
-        log.debug("Found {} active trainers not assigned to trainee", trainers.size());
-        return trainers;
-    }
-
-    private String requireTrainee(String traineeUsername) {
         String username = ServiceValidation.requireText(traineeUsername, "trainee username");
         if (traineeDao.findByUsername(username).isEmpty()) {
-            log.warn("Trainee profile was not found");
-            throw new EntityNotFoundException("Trainee profile not found");
+            log.warn("Trainee {} was not found", username);
+            throw new EntityNotFoundException("Trainee not found for username: " + username);
         }
-        return username;
+        List<Trainer> trainers = trainerDao.findTrainersNotAssignedToTrainee(username);
+        log.debug("Found {} trainers not assigned to trainee {}", trainers.size(), username);
+        return trainers;
     }
 
     private Trainer findExisting(String username) {
