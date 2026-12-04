@@ -26,10 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(path = "/trainers/{username}", produces = MediaType.APPLICATION_JSON_VALUE)
 @SecurityRequirement(name = "basicAuth")
-public class TrainerProfileController {
+public class TrainerController {
     private final GymFacade facade;
 
-    public TrainerProfileController(GymFacade facade) {
+    public TrainerController(GymFacade facade) {
         this.facade = facade;
     }
 

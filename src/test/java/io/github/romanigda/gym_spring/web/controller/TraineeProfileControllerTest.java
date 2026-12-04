@@ -63,7 +63,7 @@ class TraineeProfileControllerTest {
     @BeforeEach
     void setUp() {
         var facade = new GymFacade(auth, trainees, trainers, trainings);
-        mvc = MockMvcBuilders.standaloneSetup(new TraineeProfileController(facade))
+        mvc = MockMvcBuilders.standaloneSetup(new TraineeController(facade))
                 .setControllerAdvice(new RestExceptionHandler())
                 .addFilters(new RestRequestLoggingFilter())
                 .build();

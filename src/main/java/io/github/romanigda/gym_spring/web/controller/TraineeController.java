@@ -31,10 +31,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/trainees/{username}")
 @SecurityRequirement(name = "basicAuth")
-public class TraineeProfileController {
+public class TraineeController {
     private final GymFacade facade;
 
-    public TraineeProfileController(GymFacade facade) {
+    public TraineeController(GymFacade facade) {
         this.facade = facade;
     }
 
