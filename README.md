@@ -86,6 +86,10 @@ In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets 
 | `GET /trainers/{username}` | HTTP Basic for the trainer who owns the profile | `200` with the profile, specialization, and assigned trainees |
 | `PUT /trainers/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive` | `200` with the updated profile, `username`, specialization, and assigned trainees |
 | `GET /trainees/{username}/available-trainers` | HTTP Basic for the trainee who owns the profile | `200` with active trainers who are not assigned to the trainee |
+| `PUT /trainees/{username}/trainers` | HTTP Basic and JSON `{"trainers":[{"username":"Jane.Smith"}]}` | `200` with the updated trainer list. An empty list clears the assignments. |
+| `GET /trainees/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `trainerName`, `trainingTypeName` | `200` with matching trainings and their trainer names |
+| `GET /trainers/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `traineeName` | `200` with matching trainings and their trainee names |
+| `POST /trainings` | Trainer HTTP Basic and JSON `traineeUsername`, `trainerUsername`, `trainingName`, `trainingDate`, `trainingDuration` | `200` with an empty body |
 
 When updating a profile, omitted optional fields are cleared.
 Trainer specialization is read-only in the profile API.

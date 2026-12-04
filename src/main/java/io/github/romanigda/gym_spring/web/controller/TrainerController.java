@@ -1,10 +1,12 @@
 package io.github.romanigda.gym_spring.web.controller;
 
 import io.github.romanigda.gym_spring.domain.Trainer;
+import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileUpdateRequest;
+import io.github.romanigda.gym_spring.web.dto.TrainerTrainingResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -13,6 +15,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +24,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping(path = "/trainers/{username}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -71,5 +78,28 @@ public class TrainerController {
         var updated = facade.updateTrainer(username, credentials.password(), changes);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(TrainerProfileResponse.from(updated, true));
+    }
+
+    @GetMapping("/trainings")
+    @Operation(summary = "List the authenticated trainer's trainings", responses = {
+            @ApiResponse(responseCode = "200", description = "Trainer trainings"),
+            @ApiResponse(responseCode = "400", description = "Invalid username or filters"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "Access to another account")
+    })
+    public ResponseEntity<List<TrainerTrainingResponse>> getTrainerTrainings(
+            @PathVariable("username") @NotBlank @Size(max = 255)
+            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @RequestParam(name = "fromDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate fromDate,
+            @RequestParam(name = "toDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate toDate,
+            @RequestParam(name = "traineeName", required = false) String traineeName,
+            HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        var criteria = new TrainerTrainingCriteria(fromDate, toDate, traineeName);
+        List<TrainerTrainingResponse> trainings = facade.selectTrainerTrainings(username, credentials.password(), criteria)
+                .stream().map(TrainerTrainingResponse::from).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainings);
     }
 }
