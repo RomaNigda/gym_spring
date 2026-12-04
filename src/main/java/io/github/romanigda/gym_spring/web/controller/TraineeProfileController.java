@@ -46,7 +46,7 @@ public class TraineeProfileController {
             @ApiResponse(responseCode = "403", description = "Access to another account"),
             @ApiResponse(responseCode = "404", description = "Trainee profile not found")
     })
-    public ResponseEntity<TraineeProfileResponse> getProfile(
+    public ResponseEntity<TraineeProfileResponse> getTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             HttpServletRequest request) {
@@ -65,7 +65,7 @@ public class TraineeProfileController {
                     @ApiResponse(responseCode = "403", description = "Access to another account"),
                     @ApiResponse(responseCode = "404", description = "Trainee profile not found")
             })
-    public ResponseEntity<TraineeProfileResponse> updateProfile(
+    public ResponseEntity<TraineeProfileResponse> updateTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeProfileUpdateRequest update,
@@ -85,7 +85,7 @@ public class TraineeProfileController {
             @ApiResponse(responseCode = "403", description = "Access to another account"),
             @ApiResponse(responseCode = "404", description = "Trainee profile not found")
     })
-    public ResponseEntity<Void> deleteProfile(
+    public ResponseEntity<Void> deleteTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             HttpServletRequest request) {
