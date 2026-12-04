@@ -79,6 +79,16 @@ public class GymFacade {
         return trainerService.selectByUsername(username);
     }
 
+    public Trainer getTrainerProfile(String username, String authenticatedUsername, String password) {
+        return trainerService.selectByUsername(authenticateProfileOwner(username, authenticatedUsername, password));
+    }
+
+    public Trainer updateTrainerProfile(String username, String authenticatedUsername, String password,
+                                        String firstName, String lastName, Boolean active) {
+        String owner = authenticateProfileOwner(username, authenticatedUsername, password);
+        return trainerService.updateProfile(owner, firstName, lastName, active);
+    }
+
     public Trainee selectTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
         return traineeService.selectByUsername(username);
@@ -170,6 +180,11 @@ public class GymFacade {
     public List<Trainer> selectTrainersNotAssignedToTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
         return trainerService.selectNotAssignedToTrainee(username);
+    }
+
+    public List<Trainer> getAvailableTrainers(String username, String authenticatedUsername, String password) {
+        String owner = authenticateProfileOwner(username, authenticatedUsername, password);
+        return trainerService.selectActiveNotAssignedToTrainee(owner);
     }
 
     public Trainee updateTraineeTrainers(String username, String password, List<String> trainerUsernames) {

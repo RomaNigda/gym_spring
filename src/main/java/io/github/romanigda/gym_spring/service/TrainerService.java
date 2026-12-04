@@ -15,8 +15,13 @@ public interface TrainerService {
     /** Updates first name, last name and specialization of the trainer identified by username. */
     Trainer update(Trainer trainer);
 
+    /** Updates the editable fields of a trainer profile. */
+    Trainer updateProfile(String username, String firstName, String lastName, Boolean active);
+
     /** Switches the active flag to the opposite value and returns the new state. */
     boolean toggleActive(String username);
 
     List<Trainer> selectNotAssignedToTrainee(String traineeUsername);
+
+    List<Trainer> selectActiveNotAssignedToTrainee(String traineeUsername);
 }

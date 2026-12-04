@@ -4,6 +4,7 @@ import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
+import io.github.romanigda.gym_spring.web.dto.TrainerSummary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/trainees/{username}")
@@ -87,5 +90,23 @@ public class TraineeProfileController {
         BasicCredentials credentials = BasicCredentials.fromRequest(request);
         facade.deleteTraineeProfile(username, credentials.username(), credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @GetMapping(path = "/available-trainers", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "List active trainers not assigned to the authenticated trainee", responses = {
+            @ApiResponse(responseCode = "200", description = "Available trainers"),
+            @ApiResponse(responseCode = "400", description = "Invalid username"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "Access to another account"),
+            @ApiResponse(responseCode = "404", description = "Trainee profile not found")
+    })
+    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(
+            @PathVariable("username") @NotBlank @Size(max = 255)
+            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.fromRequest(request);
+        List<TrainerSummary> trainers = facade.getAvailableTrainers(username, credentials.username(), credentials.password())
+                .stream().map(TrainerSummary::from).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainers);
     }
 }

@@ -17,4 +17,6 @@ public interface TrainerDao {
     List<Trainer> findByUsernames(Collection<String> usernames);
 
     List<Trainer> findTrainersNotAssignedToTrainee(String traineeUsername);
+
+    List<Trainer> findActiveTrainersNotAssignedToTrainee(String traineeUsername);
 }
