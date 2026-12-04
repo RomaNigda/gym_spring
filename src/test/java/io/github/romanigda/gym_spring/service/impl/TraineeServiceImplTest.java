@@ -154,30 +154,21 @@ class TraineeServiceImplTest {
     }
 
     @Test
-    void updateProfilePersistsExplicitActivityAndKeepsCredentials() {
+    void updateKeepsActivityWhenItIsNotProvided() {
         Trainee existing = trainee("Jane.Smith", true);
         existing.setAddress("Kyiv");
         when(traineeDao.findByUsername("Jane.Smith")).thenReturn(Optional.of(existing));
         when(traineeDao.update(existing)).thenReturn(existing);
 
-        Trainee input = new Trainee("Jane", "Brown", false, null, null);
+        Trainee input = new Trainee("Jane", "Brown", null, null, null);
         input.setUsername("Jane.Smith");
-        Trainee updated = traineeService.updateProfile(input);
+        Trainee updated = traineeService.update(input);
 
-        assertFalse(updated.getActive());
+        assertTrue(updated.getActive());
         assertEquals("Brown", updated.getLastName());
         assertEquals("Jane.Smith", updated.getUsername());
         assertEquals("password12", updated.getPassword());
         assertNull(updated.getAddress());
-    }
-
-    @Test
-    void updateProfileRequiresExplicitActivity() {
-        Trainee input = new Trainee("Jane", "Smith", null, null, null);
-        input.setUsername("Jane.Smith");
-
-        assertThrows(ValidationException.class, () -> traineeService.updateProfile(input));
-        verifyNoInteractions(traineeDao);
     }
 
     @Test
@@ -201,7 +192,7 @@ class TraineeServiceImplTest {
         assertEquals("Smyth", updated.getLastName());
         assertEquals("Jane.Smith", updated.getUsername());
         assertEquals("password12", updated.getPassword());
-        assertTrue(updated.getActive());
+        assertFalse(updated.getActive());
         assertEquals(LocalDate.of(1990, 1, 1), updated.getDateOfBirth());
         assertEquals("Lviv", updated.getAddress());
         verify(traineeDao).findByUsername("Jane.Smith");

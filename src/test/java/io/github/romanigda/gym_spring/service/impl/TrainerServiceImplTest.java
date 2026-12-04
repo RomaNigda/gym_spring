@@ -132,11 +132,31 @@ class TrainerServiceImplTest {
     }
 
     @Test
+    void updateChangesNamesAndActivityAndPreservesOmittedSpecialization() {
+        Trainer existing = trainer("John", "Doe", "John.Doe", true, CARDIO);
+        when(trainerDao.findByUsername("John.Doe")).thenReturn(Optional.of(existing));
+        when(trainerDao.update(existing)).thenReturn(existing);
+
+        Trainer input = new Trainer(" Johnny ", "Doer", false, null);
+        input.setUsername("John.Doe");
+        Trainer updated = trainerService.update(input);
+
+        assertEquals("Johnny", updated.getFirstName());
+        assertEquals("Doer", updated.getLastName());
+        assertFalse(updated.getActive());
+        assertSame(CARDIO, updated.getSpecialization());
+        assertEquals("John.Doe", updated.getUsername());
+        assertEquals("password12", updated.getPassword());
+        verifyNoInteractions(trainingTypeDao);
+    }
+
+    @Test
     void updateUsesUsernameAndIgnoresInputId() {
         // Arrange
         Trainer existing = trainer("John", "Doe", "John.Doe", true, CARDIO);
         existing.setId(1L);
-        Trainer input = trainer("Johnny", "Doe", "John.Doe", false, new TrainingType(5L, null));
+        Trainer input = new Trainer("Johnny", "Doe", null, new TrainingType(5L, null));
+        input.setUsername("John.Doe");
         input.setId(99L);
         input.setPassword("differentPassword");
         when(trainerDao.findByUsername("John.Doe")).thenReturn(Optional.of(existing));

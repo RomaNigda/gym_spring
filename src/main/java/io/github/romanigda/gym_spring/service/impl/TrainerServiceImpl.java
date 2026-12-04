@@ -38,7 +38,7 @@ public class TrainerServiceImpl implements TrainerService {
 
     @Override
     public Trainer create(Trainer trainer) {
-        validateTrainer(trainer);
+        validateTrainer(trainer, true);
         TrainingType specialization = resolveTrainingType(trainer.getSpecialization());
         Trainer profile = new Trainer(trainer.getFirstName().trim(), trainer.getLastName().trim(), true,
                 specialization);
@@ -65,11 +65,16 @@ public class TrainerServiceImpl implements TrainerService {
 
     @Override
     public Trainer update(Trainer trainer) {
-        validateTrainer(trainer);
+        validateTrainer(trainer, false);
         Trainer existing = findExisting(trainer.getUsername());
         existing.setFirstName(trainer.getFirstName().trim());
         existing.setLastName(trainer.getLastName().trim());
-        existing.setSpecialization(resolveTrainingType(trainer.getSpecialization()));
+        if (trainer.getActive() != null) {
+            existing.setActive(trainer.getActive());
+        }
+        if (trainer.getSpecialization() != null) {
+            existing.setSpecialization(resolveTrainingType(trainer.getSpecialization()));
+        }
         Trainer updated = trainerDao.update(existing);
         log.info("Updated trainer profile with id {}", updated.getId());
         return updated;
@@ -113,7 +118,7 @@ public class TrainerServiceImpl implements TrainerService {
                 new EntityNotFoundException("Training type not found: " + trainingType.getTrainingTypeName()));
     }
 
-    private void validateTrainer(Trainer trainer) {
+    private void validateTrainer(Trainer trainer, boolean specializationRequired) {
         if (trainer == null) {
             throw new ValidationException("Trainer and its user data must not be null");
         }
@@ -121,7 +126,8 @@ public class TrainerServiceImpl implements TrainerService {
         ServiceValidation.collectTextError(trainer.getFirstName(), "firstName", errors);
         ServiceValidation.collectTextError(trainer.getLastName(), "lastName", errors);
         TrainingType specialization = trainer.getSpecialization();
-        if (specialization == null || (specialization.getId() == null
+        if ((specializationRequired && specialization == null)
+                || (specialization != null && specialization.getId() == null
                 && (specialization.getTrainingTypeName() == null || specialization.getTrainingTypeName().isBlank()))) {
             errors.add("specialization must not be null");
         }

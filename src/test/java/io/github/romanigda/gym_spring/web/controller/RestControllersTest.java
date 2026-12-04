@@ -1,12 +1,15 @@
 package io.github.romanigda.gym_spring.web.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
+import io.github.romanigda.gym_spring.domain.Trainee;
+import io.github.romanigda.gym_spring.domain.Trainer;
+import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -66,8 +71,9 @@ class RestControllersTest {
     @Test
     void registersTraineeWithOptionalFields() throws Exception {
         LocalDate date = LocalDate.of(2001, 4, 6);
-        when(facade.registerTrainee("Oksana", "Petrenko", date, "Kyiv"))
-                .thenReturn(new RegisteredCredentials(USERNAME, PASSWORD));
+        when(facade.createTrainee(argThat(trainee -> date.equals(trainee.getDateOfBirth())
+                && "Kyiv".equals(trainee.getAddress()))))
+                .thenAnswer(call -> withCredentials(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainees").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko","dateOfBirth":"2001-04-06","address":"Kyiv"}
@@ -81,8 +87,8 @@ class RestControllersTest {
 
     @Test
     void registersTraineeWithoutOptionalFields() throws Exception {
-        when(facade.registerTrainee("Oksana", "Petrenko", null, null))
-                .thenReturn(new RegisteredCredentials(USERNAME, PASSWORD));
+        when(facade.createTrainee(argThat(trainee -> trainee.getDateOfBirth() == null && trainee.getAddress() == null)))
+                .thenAnswer(call -> withCredentials(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainees").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko"}
@@ -93,8 +99,8 @@ class RestControllersTest {
 
     @Test
     void registersTrainerWithTheReferencedTrainingType() throws Exception {
-        when(facade.registerTrainer("Oksana", "Petrenko", 3L))
-                .thenReturn(new RegisteredCredentials(USERNAME, PASSWORD));
+        when(facade.createTrainer(argThat(trainer -> Long.valueOf(3L).equals(trainer.getSpecialization().getId()))))
+                .thenAnswer(call -> withCredentials(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainers").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko","specialization":3}
@@ -121,9 +127,9 @@ class RestControllersTest {
 
     @Test
     void reportsUnknownSpecializationAndRegistrationConflict() throws Exception {
-        when(facade.registerTrainer("Oksana", "Petrenko", 999L))
+        when(facade.createTrainer(any(Trainer.class)))
                 .thenThrow(new EntityNotFoundException("Training type 999"));
-        when(facade.registerTrainee("Oksana", "Petrenko", null, null))
+        when(facade.createTrainee(any(Trainee.class)))
                 .thenThrow(new DuplicateEntityException("Duplicate data"));
 
         mvc.perform(post("/trainers").contentType(MediaType.APPLICATION_JSON).content("""
@@ -214,6 +220,12 @@ class RestControllersTest {
     private void assertCredentials(MvcResult result) throws Exception {
         assertEquals(json.valueToTree(new RegisteredCredentials(USERNAME, PASSWORD)),
                 json.readTree(result.getResponse().getContentAsString()));
+    }
+
+    private static User withCredentials(User user) {
+        user.setUsername(USERNAME);
+        user.setPassword(PASSWORD);
+        return user;
     }
 
     private static String basic(String credentials) {

@@ -66,25 +66,13 @@ public class TraineeServiceImpl implements TraineeService {
 
     @Override
     public Trainee update(Trainee trainee) {
-        return update(trainee, false);
-    }
-
-    @Override
-    public Trainee updateProfile(Trainee trainee) {
-        return update(trainee, true);
-    }
-
-    private Trainee update(Trainee trainee, boolean updateActiveStatus) {
         validateTrainee(trainee);
-        if (updateActiveStatus && trainee.getActive() == null) {
-            throw new ValidationException("isActive is required");
-        }
         Trainee existing = findExisting(trainee.getUsername());
         existing.setFirstName(trainee.getFirstName().trim());
         existing.setLastName(trainee.getLastName().trim());
         existing.setDateOfBirth(trainee.getDateOfBirth());
         existing.setAddress(trainee.getAddress());
-        if (updateActiveStatus) {
+        if (trainee.getActive() != null) {
             existing.setActive(trainee.getActive());
         }
         Trainee updated = traineeDao.update(existing);

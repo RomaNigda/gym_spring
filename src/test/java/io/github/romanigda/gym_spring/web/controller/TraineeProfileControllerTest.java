@@ -99,7 +99,7 @@ class TraineeProfileControllerTest {
 
     @Test
     void putAcceptsFalseAndReturnsTheUpdatedProfileWithItsUsername() throws Exception {
-        when(trainees.updateProfile(any(Trainee.class))).thenAnswer(call -> call.getArgument(0));
+        when(trainees.update(any(Trainee.class))).thenAnswer(call -> call.getArgument(0));
 
         var result = mvc.perform(put(PATH, OWNER).header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)
                         .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
@@ -111,7 +111,8 @@ class TraineeProfileControllerTest {
                 """), json.readTree(result.getResponse().getContentAsString()));
         var calls = inOrder(auth, trainees);
         calls.verify(auth).authenticate(OWNER, PASSWORD);
-        calls.verify(trainees).updateProfile(any(Trainee.class));
+        calls.verify(trainees).selectByUsername(OWNER);
+        calls.verify(trainees).update(any(Trainee.class));
     }
 
     @Test

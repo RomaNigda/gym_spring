@@ -83,8 +83,12 @@ In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets 
 | `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
 | `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
 | `DELETE /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with an empty body |
+| `GET /trainers/{username}` | HTTP Basic for the trainer who owns the profile | `200` with the profile, specialization, and assigned trainees |
+| `PUT /trainers/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive` | `200` with the updated profile, `username`, specialization, and assigned trainees |
+| `GET /trainees/{username}/available-trainers` | HTTP Basic for the trainee who owns the profile | `200` with active trainers who are not assigned to the trainee |
 
 When updating a profile, omitted optional fields are cleared.
+Trainer specialization is read-only in the profile API.
 Deleting a trainee removes their account and related trainings.
 
 Registration endpoints are public. Password changes authenticate the account

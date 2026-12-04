@@ -1,9 +1,11 @@
 package io.github.romanigda.gym_spring.web.controller;
 
+import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
+import io.github.romanigda.gym_spring.web.dto.TrainerSummary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,6 +25,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/trainees/{username}")
@@ -46,8 +50,8 @@ public class TraineeProfileController {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.fromRequest(request);
-        var trainee = facade.getTraineeProfile(username, credentials.username(), credentials.password());
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        var trainee = facade.selectTrainee(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, false));
     }
 
@@ -66,10 +70,11 @@ public class TraineeProfileController {
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeProfileUpdateRequest update,
             HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.fromRequest(request);
-        var trainee = facade.updateTraineeProfile(username, credentials.username(), credentials.password(),
-                update.firstName(), update.lastName(), update.dateOfBirth(), update.address(), update.isActive());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, true));
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        var changes = new Trainee(update.firstName(), update.lastName(), update.isActive(),
+                update.dateOfBirth(), update.address());
+        var updated = facade.updateTrainee(username, credentials.password(), changes);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(updated, true));
     }
 
     @DeleteMapping
@@ -84,8 +89,26 @@ public class TraineeProfileController {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.fromRequest(request);
-        facade.deleteTraineeProfile(username, credentials.username(), credentials.password());
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        facade.deleteTrainee(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @GetMapping(path = "/available-trainers", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "List active trainers not assigned to the authenticated trainee", responses = {
+            @ApiResponse(responseCode = "200", description = "Available trainers"),
+            @ApiResponse(responseCode = "400", description = "Invalid username"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "Access to another account"),
+            @ApiResponse(responseCode = "404", description = "Trainee profile not found")
+    })
+    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(
+            @PathVariable("username") @NotBlank @Size(max = 255)
+            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        List<TrainerSummary> trainers = facade.selectTrainersNotAssignedToTrainee(username, credentials.password())
+                .stream().map(TrainerSummary::from).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainers);
     }
 }

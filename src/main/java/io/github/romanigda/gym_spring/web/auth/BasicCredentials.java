@@ -1,6 +1,8 @@
 package io.github.romanigda.gym_spring.web.auth;
 
+import io.github.romanigda.gym_spring.exception.AccessDeniedException;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
+import io.github.romanigda.gym_spring.facade.GymFacade;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 
@@ -16,6 +18,15 @@ public record BasicCredentials(String username, String password) {
     public static BasicCredentials fromRequest(HttpServletRequest request) {
         request.setAttribute(REQUIRED_ATTRIBUTE, Boolean.TRUE);
         return parse(request.getHeader(HttpHeaders.AUTHORIZATION));
+    }
+
+    public static BasicCredentials forProfile(HttpServletRequest request, String profileUsername, GymFacade facade) {
+        BasicCredentials credentials = fromRequest(request);
+        if (!credentials.username().trim().equals(profileUsername.trim())) {
+            facade.login(credentials.username(), credentials.password());
+            throw new AccessDeniedException("Access to another user's profile is forbidden");
+        }
+        return credentials;
     }
 
     public static boolean isRequiredFor(HttpServletRequest request) {

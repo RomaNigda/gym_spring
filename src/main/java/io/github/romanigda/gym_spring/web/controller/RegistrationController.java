@@ -1,7 +1,11 @@
 package io.github.romanigda.gym_spring.web.controller;
 
-import io.github.romanigda.gym_spring.dto.RegisteredCredentials;
+import io.github.romanigda.gym_spring.domain.Trainee;
+import io.github.romanigda.gym_spring.domain.Trainer;
+import io.github.romanigda.gym_spring.domain.TrainingType;
+import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.dto.TraineeRegistrationRequest;
 import io.github.romanigda.gym_spring.web.dto.TrainerRegistrationRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,7 +38,8 @@ public class RegistrationController {
             @ApiResponse(responseCode = "409", description = "Account creation conflict")
     })
     public ResponseEntity<RegisteredCredentials> registerTrainee(@Valid @RequestBody TraineeRegistrationRequest request) {
-        return created(facade.registerTrainee(request.firstName(), request.lastName(), request.dateOfBirth(), request.address()));
+        var trainee = new Trainee(request.firstName(), request.lastName(), true, request.dateOfBirth(), request.address());
+        return created(facade.createTrainee(trainee));
     }
 
     @PostMapping(path = "/trainers", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -47,10 +52,13 @@ public class RegistrationController {
             @ApiResponse(responseCode = "409", description = "Account creation conflict")
     })
     public ResponseEntity<RegisteredCredentials> registerTrainer(@Valid @RequestBody TrainerRegistrationRequest request) {
-        return created(facade.registerTrainer(request.firstName(), request.lastName(), request.specialization()));
+        var specialization = new TrainingType(request.specialization(), null);
+        var trainer = new Trainer(request.firstName(), request.lastName(), true, specialization);
+        return created(facade.createTrainer(trainer));
     }
 
-    private ResponseEntity<RegisteredCredentials> created(RegisteredCredentials credentials) {
+    private ResponseEntity<RegisteredCredentials> created(User user) {
+        var credentials = new RegisteredCredentials(user.getUsername(), user.getPassword());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(credentials);
     }
 }

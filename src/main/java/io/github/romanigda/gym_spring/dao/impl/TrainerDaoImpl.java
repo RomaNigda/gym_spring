@@ -69,7 +69,8 @@ public class TrainerDaoImpl implements TrainerDao {
                 .createSelectionQuery("""
                         select t from Trainer t
                         join fetch t.specialization
-                        where not exists (
+                        where t.active = true
+                        and not exists (
                             select 1 from Trainee te join te.trainers assigned
                             where te.username = :traineeUsername and assigned = t
                         )

@@ -207,8 +207,8 @@ class FlywayMigrationTest {
         facade.changeTrainerPassword(trainer.getUsername(), trainer.getPassword(), "trainerPassword1");
         authenticationService.authenticate(trainer.getUsername(), "trainerPassword1");
         Trainer updatedTrainer = trainerService.selectByUsername(trainer.getUsername());
-        boolean inactive = traineeService.toggleActive(trainee.getUsername());
         boolean activeAgain = traineeService.toggleActive(trainee.getUsername());
+        boolean inactive = traineeService.toggleActive(trainee.getUsername());
         long joinedTraineeRows = queryLong("SELECT count(*) FROM users u JOIN trainee t ON t.id = u.id"
                 + " WHERE u.username = 'Jane.Smith' AND u.first_name = 'Janet'");
         traineeService.deleteByUsername(trainee.getUsername());
@@ -230,8 +230,10 @@ class FlywayMigrationTest {
                 loadedTrainer.getTrainees().stream().map(Trainee::getUsername).toList());
         assertEquals("Janet", updated.getFirstName());
         assertEquals("Lviv", updated.getAddress());
+        assertFalse(updated.getActive());
         assertEquals("Johnny", updatedTrainer.getFirstName());
         assertEquals("YOGA", updatedTrainer.getSpecialization().getTrainingTypeName());
+        assertFalse(updatedTrainer.getActive());
         assertFalse(inactive);
         assertTrue(activeAgain);
         assertEquals(1, joinedTraineeRows);

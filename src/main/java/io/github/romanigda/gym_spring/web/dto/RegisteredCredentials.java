@@ -1,4 +1,4 @@
-package io.github.romanigda.gym_spring.dto;
+package io.github.romanigda.gym_spring.web.dto;
 
 public record RegisteredCredentials(String username, String password) {
     @Override
