@@ -4,6 +4,7 @@ import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeTrainersUpdateRequest;
@@ -24,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -97,6 +99,26 @@ public class TraineeController {
             HttpServletRequest request) {
         BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
         facade.deleteTrainee(username, credentials.password());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PatchMapping(path = "/status", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Toggle the authenticated trainee's active status",
+            description = "Each call switches the current status. The isActive field is required by the request contract.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Trainee status switched", content = @Content),
+                    @ApiResponse(responseCode = "400", description = "Invalid username or request data"),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "403", description = "Access to another account"),
+                    @ApiResponse(responseCode = "404", description = "Trainee profile not found")
+            })
+    public ResponseEntity<Void> toggleTraineeActive(
+            @PathVariable("username") @NotBlank @Size(max = 255)
+            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @Valid @RequestBody ProfileStatusUpdateRequest status,
+            HttpServletRequest request) {
+        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+        facade.toggleTraineeActive(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 

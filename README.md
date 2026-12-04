@@ -90,9 +90,13 @@ In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets 
 | `GET /trainees/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `trainerName`, `trainingTypeName` | `200` with matching trainings and their trainer names |
 | `GET /trainers/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `traineeName` | `200` with matching trainings and their trainee names |
 | `POST /trainings` | Trainer HTTP Basic and JSON `traineeUsername`, `trainerUsername`, `trainingName`, `trainingDate`, `trainingDuration` | `200` with an empty body |
+| `PATCH /trainees/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `PATCH /trainers/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `GET /training-types` | HTTP Basic | `200` with a list of `id` and `trainingTypeName` |
 
 When updating a profile, omitted optional fields are cleared.
 Trainer specialization is read-only in the profile API.
+The status endpoints require a Boolean `isActive` field. The toggle uses the current stored status.
 Deleting a trainee removes their account and related trainings.
 
 Registration endpoints are public. Password changes authenticate the account
