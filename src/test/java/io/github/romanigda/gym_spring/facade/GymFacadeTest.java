@@ -59,6 +59,15 @@ class GymFacadeTest {
     }
 
     @Test
+    void loginAndPasswordChangeDelegateToTheCommonAuthenticationService() {
+        facade.login("Jane.Smith", "old-password");
+        facade.changePassword("Jane.Smith", "old-password", "new-password");
+
+        verify(authenticationService).authenticate("Jane.Smith", "old-password");
+        verify(authenticationService).changePassword("Jane.Smith", "old-password", "new-password");
+    }
+
+    @Test
     void operationIsNotExecutedWhenAuthenticationFails() {
         // Arrange
         doThrow(new AuthenticationException("Invalid username or password"))

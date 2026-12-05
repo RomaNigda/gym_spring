@@ -12,7 +12,7 @@ public interface TraineeService {
 
     void changePassword(String username, String newPassword);
 
-    /** Updates first name, last name, date of birth and address of the trainee identified by username. */
+    /** Updates the trainee's profile and applies active status when provided. */
     Trainee update(Trainee trainee);
 
     /** Switches the active flag to the opposite value and returns the new state. */

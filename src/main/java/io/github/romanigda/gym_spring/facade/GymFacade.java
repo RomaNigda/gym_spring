@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.facade;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
+import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
@@ -38,6 +39,14 @@ public class GymFacade {
 
     public Trainee createTrainee(Trainee trainee) {
         return traineeService.create(trainee);
+    }
+
+    public void login(String username, String password) {
+        authenticationService.authenticate(username, password);
+    }
+
+    public void changePassword(String username, String oldPassword, String newPassword) {
+        authenticationService.changePassword(username, oldPassword, newPassword);
     }
 
     public void authenticateTrainee(String username, String password) {
@@ -99,7 +108,7 @@ public class GymFacade {
     }
 
     public void deleteTrainee(String username, String password) {
-        authenticateTrainee(username, password);
+        authenticationService.authenticate(username, password);
         traineeService.deleteByUsername(username);
     }
 
@@ -116,6 +125,11 @@ public class GymFacade {
     public Training addTraining(String username, String password, NewTraining newTraining) {
         authenticateTrainer(username, password);
         return trainingService.addTraining(newTraining);
+    }
+
+    public List<TrainingType> getTrainingTypes(String username, String password) {
+        authenticationService.authenticate(username, password);
+        return trainingService.getTrainingTypes();
     }
 
     public List<Trainer> selectTrainersNotAssignedToTrainee(String username, String password) {

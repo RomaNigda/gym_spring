@@ -2,10 +2,9 @@
 
 A Gym CRM back-end built on **plain Spring Framework 6** (no Spring Boot), **Hibernate 6**,
 **PostgreSQL 15** and **Flyway**. It manages trainees, trainers, their trainings and
-assignments. There is no HTTP layer yet: `GymSpringApplication` is a console entry point
-that boots the Spring context and runs a demo scenario through `GymFacade`
-(create trainer and trainee → add a training → assign trainer → toggle activity → delete trainee),
-then exits.
+assignments. `GymSpringApplication` starts Spring MVC on embedded Tomcat. REST
+controllers use `GymFacade` to register accounts, verify credentials, and change passwords.
+The original console demo is available with `--demo`.
 
 ## Tech stack
 
@@ -13,12 +12,13 @@ then exits.
 |-----------------|----------------------------------------------------------------|
 | Language / JDK  | Java 21                                                        |
 | DI / Tx         | Spring Context, Spring ORM, Spring Tx 6.2 (Java config)        |
+| HTTP / JSON     | Spring MVC, embedded Tomcat, Jackson                          |
 | ORM             | Hibernate 6.6 (`LocalSessionFactoryBean`, `HibernateTransactionManager`) |
 | Validation      | Hibernate Validator 8 (Jakarta Bean Validation)                |
 | Database        | PostgreSQL 15, HikariCP pool                                   |
 | Migrations      | Flyway 11                                                      |
 | Build / tests   | Maven, JUnit 5, Mockito, JaCoCo                                |
-| Misc            | Lombok, SLF4J (simple)                                         |
+| Misc            | Lombok, SLF4J, Logback                                         |
 
 ## Running
 
@@ -32,15 +32,8 @@ This starts two services:
 
 - `postgres` (`gym_crm_postgres`) – PostgreSQL 15, exposed on host port `5433`, data stored
   in the `gym_crm_data` volume, with a `pg_isready` health check.
-- `app` (`gym_crm_app`) – built from the `Dockerfile`; starts only after `postgres` is healthy,
-  connects to it via `jdbc:postgresql://postgres:5432/gym_crm`, runs the demo and exits with code 0.
-  PostgreSQL keeps running.
-
-To stop everything when the app finishes:
-
-```shell
-docker compose up --build --abort-on-container-exit --exit-code-from app
-```
+- `app` (`gym_crm_app`) – built from the `Dockerfile`. It waits for PostgreSQL to be healthy
+  and serves HTTP on `http://localhost:8080`.
 
 Clean up (add `-v` to also delete the database volume):
 
@@ -74,15 +67,53 @@ or just run `GymSpringApplication.main` from the IDE. The default `DB_URL` point
 | `DB_PASSWORD` | `gym`                                       | app, postgres    |
 | `DB_NAME`     | `gym_crm`                                   | docker compose   |
 | `DB_PORT`     | `5433`                                      | docker compose (host port) |
+| `SERVER_PORT`  | `8080`                                      | app locally, docker compose (host port) |
 
 In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets the
 `postgres` service on the internal network. Values can be overridden via a `.env` file.
 
+## REST API
+
+| Method and path | Request | Success |
+|---|---|---|
+| `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username` and `password` |
+| `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
+| `GET /auth/login` | HTTP Basic credentials in the `Authorization` header | `200` with an empty body |
+| `PUT /users/password` | JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body |
+| `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
+| `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
+| `DELETE /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with an empty body |
+| `GET /trainers/{username}` | HTTP Basic for the trainer who owns the profile | `200` with the profile, specialization, and assigned trainees |
+| `PUT /trainers/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive` | `200` with the updated profile, `username`, specialization, and assigned trainees |
+| `GET /trainees/{username}/available-trainers` | HTTP Basic for the trainee who owns the profile | `200` with active trainers who are not assigned to the trainee |
+| `PUT /trainees/{username}/trainers` | HTTP Basic and JSON `{"trainers":[{"username":"Jane.Smith"}]}` | `200` with the updated trainer list. An empty list clears the assignments. |
+| `GET /trainees/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `trainerName`, `trainingTypeName` | `200` with matching trainings and their trainer names |
+| `GET /trainers/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `traineeName` | `200` with matching trainings and their trainee names |
+| `POST /trainings` | Trainer HTTP Basic and JSON `traineeUsername`, `trainerUsername`, `trainingName`, `trainingDate`, `trainingDuration` | `200` with an empty body |
+| `PATCH /trainees/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `PATCH /trainers/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `GET /training-types` | HTTP Basic | `200` with a list of `id` and `trainingTypeName` |
+
+When updating a profile, omitted optional fields are cleared.
+Trainer specialization is read-only in the profile API.
+The status endpoints require a Boolean `isActive` field. The toggle uses the current stored status.
+Deleting a trainee removes their account and related trainings.
+
+Registration endpoints are public. Password changes authenticate the account
+with the current password in the request body. Login verifies credentials using
+HTTP Basic. Use HTTPS outside local development. The response header
+`X-Transaction-Id` correlates the request and its service logs.
+
+```shell
+curl -i -H 'Content-Type: application/json' --data '{"firstName":"Jane","lastName":"Smith"}' http://localhost:8080/trainees
+curl -i --user 'Jane.Smith' http://localhost:8080/auth/login
+```
+
 ## Architecture
 
 ```
-GymSpringApplication (main)
-        │  AnnotationConfigApplicationContext(AppConfig)
+GymSpringApplication (main) → embedded Tomcat → Spring MVC controllers
+        │
         ▼
 GymFacade ──► AuthenticationService
    │
@@ -98,7 +129,8 @@ GymFacade ──► AuthenticationService
 | Package          | Responsibility |
 |------------------|----------------|
 | `config`         | `AppConfig` (component scan, `application.properties`, imports `HibernateConfig`); `HibernateConfig` (HikariCP `DataSource`, `Flyway` bean, `SessionFactory`, transaction manager). |
-| `facade`         | `GymFacade` – single entry point for all 18 use cases. Every operation except profile creation first checks the username/password. |
+| `web`            | REST controllers, input validation, error handling, request logging and Swagger annotations. |
+| `facade`         | `GymFacade` – entry point for controllers and the demo. Every operation except profile creation first checks the username/password. |
 | `service`, `service.impl` | Business logic and `@Transactional` boundaries: `TraineeService`, `TrainerService`, `TrainingService`, `AuthenticationService`. |
 | `dao`, `dao.impl` | Persistence via Hibernate `Session` and HQL: `UserDao`, `TraineeDao`, `TrainerDao`, `TrainingDao`, `TrainingTypeDao`. |
 | `domain`         | JPA entities. |

@@ -61,6 +61,16 @@ class UserDaoImplTest {
     }
 
     @Test
+    void changePasswordOnlyWhenTheCurrentPasswordMatches() {
+        String username = "john.doe";
+
+        assertTrue(db.inTransaction(() -> dao.changePasswordIfCurrent(username, "secret", "new-password")));
+        assertFalse(db.inTransaction(() -> dao.changePasswordIfCurrent(username, "secret", "stale-update")));
+
+        assertEquals("new-password", db.inTransaction(() -> dao.findByUsername(username).orElseThrow().getPassword()));
+    }
+
+    @Test
     void existsByUsernameReflectsPresence() {
         // Arrange
         // (users are persisted in setUp)

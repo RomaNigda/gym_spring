@@ -85,6 +85,14 @@ public class TrainingServiceImpl implements TrainingService {
         return trainings;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<TrainingType> getTrainingTypes() {
+        List<TrainingType> types = trainingTypeDao.findAll();
+        log.debug("Found {} training types", types.size());
+        return types;
+    }
+
     private TrainingType resolveTrainingType(String trainingTypeName, Trainer trainer) {
         if (trainingTypeName == null || trainingTypeName.isBlank()) {
             return trainer.getSpecialization();

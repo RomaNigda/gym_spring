@@ -25,6 +25,20 @@ public class UserDaoImpl implements UserDao {
     }
 
     @Override
+    public boolean changePasswordIfCurrent(String username, String currentPassword, String newPassword) {
+        return sessionFactory.getCurrentSession()
+                .createNativeMutationQuery("""
+                        update users
+                        set password = :newPassword
+                        where username = :username and password = :currentPassword
+                        """)
+                .setParameter("username", username)
+                .setParameter("currentPassword", currentPassword)
+                .setParameter("newPassword", newPassword)
+                .executeUpdate() == 1;
+    }
+
+    @Override
     public boolean existsByUsername(String username) {
         return sessionFactory.getCurrentSession()
                 .createSelectionQuery("select count(u) from User u where u.username = :username", Long.class)

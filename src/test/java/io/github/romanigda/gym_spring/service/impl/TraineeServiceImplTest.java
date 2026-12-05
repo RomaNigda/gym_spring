@@ -22,6 +22,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -153,6 +154,24 @@ class TraineeServiceImplTest {
     }
 
     @Test
+    void updateKeepsActivityWhenItIsNotProvided() {
+        Trainee existing = trainee("Jane.Smith", true);
+        existing.setAddress("Kyiv");
+        when(traineeDao.findByUsername("Jane.Smith")).thenReturn(Optional.of(existing));
+        when(traineeDao.update(existing)).thenReturn(existing);
+
+        Trainee input = new Trainee("Jane", "Brown", null, null, null);
+        input.setUsername("Jane.Smith");
+        Trainee updated = traineeService.update(input);
+
+        assertTrue(updated.getActive());
+        assertEquals("Brown", updated.getLastName());
+        assertEquals("Jane.Smith", updated.getUsername());
+        assertEquals("password12", updated.getPassword());
+        assertNull(updated.getAddress());
+    }
+
+    @Test
     void updateChangesProfileFieldsButKeepsCredentials() {
         // Arrange
         Trainee existing = trainee("Jane.Smith", true);
@@ -173,7 +192,7 @@ class TraineeServiceImplTest {
         assertEquals("Smyth", updated.getLastName());
         assertEquals("Jane.Smith", updated.getUsername());
         assertEquals("password12", updated.getPassword());
-        assertTrue(updated.getActive());
+        assertFalse(updated.getActive());
         assertEquals(LocalDate.of(1990, 1, 1), updated.getDateOfBirth());
         assertEquals("Lviv", updated.getAddress());
         verify(traineeDao).findByUsername("Jane.Smith");

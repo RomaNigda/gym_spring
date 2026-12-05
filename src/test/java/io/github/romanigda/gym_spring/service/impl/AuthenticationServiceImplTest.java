@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.service.impl;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
+import io.github.romanigda.gym_spring.exception.ValidationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -75,6 +76,29 @@ class AuthenticationServiceImplTest {
                 () -> authenticationService.authenticate(null, "secret1234"));
 
         // Assert
+        verifyNoInteractions(userDao);
+    }
+
+    @Test
+    void changePasswordReplacesOnlyTheExpectedPassword() {
+        when(userDao.changePasswordIfCurrent("John.Doe", "old-password", "new:password")).thenReturn(true);
+
+        authenticationService.changePassword("John.Doe", "old-password", "new:password");
+
+        verify(userDao).changePasswordIfCurrent("John.Doe", "old-password", "new:password");
+    }
+
+    @Test
+    void changePasswordRejectsAnIncorrectOrStalePassword() {
+        assertThrows(AuthenticationException.class,
+                () -> authenticationService.changePassword("John.Doe", "old-password", "new-password"));
+    }
+
+    @Test
+    void changePasswordRejectsABlankNewPassword() {
+        assertThrows(ValidationException.class,
+                () -> authenticationService.changePassword("John.Doe", "old-password", " "));
+
         verifyNoInteractions(userDao);
     }
 

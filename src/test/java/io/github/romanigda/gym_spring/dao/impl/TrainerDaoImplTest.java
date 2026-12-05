@@ -123,12 +123,13 @@ class TrainerDaoImplTest {
     }
 
     @Test
-    void findTrainersNotAssignedToTraineeExcludesAssignedAndSortsByUsername() {
+    void findTrainersNotAssignedToTraineeExcludesInactiveAndAssignedAndSortsByUsername() {
         // Arrange
         db.inTransaction(() -> {
             Trainer assigned = db.persistTrainer("Jane", "Roe", "jane.roe", yoga);
             db.persistTrainer("Zed", "Zeta", "zed.zeta", yoga);
             db.persistTrainer("Ann", "Lee", "ann.lee", yoga);
+            db.persistTrainer("Inactive", "Trainer", "inactive.trainer", yoga).setActive(false);
             db.persistTrainee("John", "Doe", "john.doe").getTrainers().add(assigned);
         });
 

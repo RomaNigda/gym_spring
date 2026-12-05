@@ -72,6 +72,9 @@ public class TraineeServiceImpl implements TraineeService {
         existing.setLastName(trainee.getLastName().trim());
         existing.setDateOfBirth(trainee.getDateOfBirth());
         existing.setAddress(trainee.getAddress());
+        if (trainee.getActive() != null) {
+            existing.setActive(trainee.getActive());
+        }
         Trainee updated = traineeDao.update(existing);
         log.info("Updated trainee profile with id {}", updated.getId());
         return updated;

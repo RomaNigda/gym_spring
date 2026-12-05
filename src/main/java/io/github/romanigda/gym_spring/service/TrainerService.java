@@ -12,7 +12,7 @@ public interface TrainerService {
 
     void changePassword(String username, String newPassword);
 
-    /** Updates first name, last name and specialization of the trainer identified by username. */
+    /** Updates the trainer's name and applies active status and specialization when provided. */
     Trainer update(Trainer trainer);
 
     /** Switches the active flag to the opposite value and returns the new state. */
