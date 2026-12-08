@@ -1,27 +1,19 @@
 package io.github.romanigda.gym_spring.web.controller;
 
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.api.AuthenticationApi;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.PasswordChangeRequest;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
-public class AuthenticationController {
+public class AuthenticationController implements AuthenticationApi {
     private final GymFacade facade;
 
     public AuthenticationController(GymFacade facade) {
@@ -29,12 +21,7 @@ public class AuthenticationController {
     }
 
     @GetMapping("/auth/login")
-    @Operation(summary = "Verify credentials",
-            security = @SecurityRequirement(name = "basicAuth"),
-            responses = {
-                    @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
-            })
+    @Override
     public ResponseEntity<Void> login(HttpServletRequest request) {
         BasicCredentials credentials = BasicCredentials.fromRequest(request);
         facade.login(credentials.username(), credentials.password());
@@ -42,14 +29,8 @@ public class AuthenticationController {
     }
 
     @PutMapping(path = "/users/password", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Change the password",
-            description = "Authenticates the account with username and oldPassword from the request body.",
-            responses = {
-                    @ApiResponse(responseCode = "200", description = "Password changed", content = @Content),
-                    @ApiResponse(responseCode = "400", description = "Invalid request data"),
-                    @ApiResponse(responseCode = "401", description = "Incorrect current credentials")
-            })
-    public ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request) {
+    @Override
+    public ResponseEntity<Void> changePassword(PasswordChangeRequest request) {
         facade.changePassword(request.username(), request.oldPassword(), request.newPassword());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
