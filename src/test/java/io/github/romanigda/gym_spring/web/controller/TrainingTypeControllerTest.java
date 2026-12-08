@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.web.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ class TrainingTypeControllerTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new TrainingTypeController(facade))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
                 .build();
     }
 

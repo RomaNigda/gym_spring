@@ -7,6 +7,8 @@ import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
+import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,8 +50,9 @@ class TrainerControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new TrainerController(facade))
+        mvc = MockMvcBuilders.standaloneSetup(new TrainerController(facade, new ProfileAccess(facade)))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
                 .build();
     }
 

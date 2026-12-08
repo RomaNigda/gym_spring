@@ -1,10 +1,11 @@
 package io.github.romanigda.gym_spring.web.controller;
 
+import io.github.romanigda.gym_spring.exception.AccessDeniedException;
+import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.AuthenticationApi;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.PasswordChangeRequest;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +23,7 @@ public class AuthenticationController implements AuthenticationApi {
 
     @GetMapping("/auth/login")
     @Override
-    public ResponseEntity<Void> login(HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.fromRequest(request);
+    public ResponseEntity<Void> login(BasicCredentials credentials) {
         facade.login(credentials.username(), credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
@@ -31,7 +31,11 @@ public class AuthenticationController implements AuthenticationApi {
     @PutMapping(path = "/users/password", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Override
     public ResponseEntity<Void> changePassword(PasswordChangeRequest request) {
-        facade.changePassword(request.username(), request.oldPassword(), request.newPassword());
+        try {
+            facade.changePassword(request.username(), request.oldPassword(), request.newPassword());
+        } catch (AuthenticationException e) {
+            throw new AccessDeniedException("Invalid current credentials");
+        }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 }

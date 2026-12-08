@@ -6,7 +6,11 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
+import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
+import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,8 +29,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,8 +56,9 @@ class TraineeControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new TraineeController(facade))
+        mvc = MockMvcBuilders.standaloneSetup(new TraineeController(facade, new ProfileAccess(facade)))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
                 .build();
     }
 
@@ -74,6 +81,8 @@ class TraineeControllerTest {
                  "trainers":[{"username":"John.Brown","firstName":"John","lastName":"Brown",
                               "specialization":{"id":2,"trainingTypeName":"CARDIO"}}]}
                 """), json.readTree(body));
+        verify(facade).selectTrainee(TRAINEE, PASSWORD);
+        verifyNoMoreInteractions(facade);
     }
 
     @Test
@@ -217,8 +226,22 @@ class TraineeControllerTest {
         var result = mvc.perform(request);
 
         // Assert
-        result.andExpect(status().isForbidden());
+        result.andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
         verify(facade).login(TRAINEE, PASSWORD);
+        verifyNoMoreInteractions(facade);
+    }
+
+    @Test
+    void invalidCredentialsForAnotherAccountStillReturnTheBasicChallenge() throws Exception {
+        doThrow(new AuthenticationException("Invalid credentials")).when(facade).login(TRAINEE, PASSWORD);
+
+        mvc.perform(get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
+
+        verify(facade).login(TRAINEE, PASSWORD);
+        verifyNoMoreInteractions(facade);
     }
 
     @Test

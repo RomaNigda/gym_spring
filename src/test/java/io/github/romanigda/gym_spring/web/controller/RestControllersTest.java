@@ -9,6 +9,7 @@ import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
 import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
@@ -64,6 +65,7 @@ class RestControllersTest {
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new RegistrationController(facade), new AuthenticationController(facade))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
                 .addFilters(new RestRequestLoggingFilter())
                 .build();
     }
@@ -214,7 +216,8 @@ class RestControllersTest {
 
         mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","oldPassword":"wrong","newPassword":"new:password"}
-                """)).andExpect(status().isUnauthorized());
+                """)).andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
     }
 
     private void assertCredentials(MvcResult result) throws Exception {

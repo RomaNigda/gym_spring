@@ -10,6 +10,8 @@ import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
+import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,9 +60,13 @@ class TrainingsRestTest {
 
     @BeforeEach
     void setUp() {
+        var profileAccess = new ProfileAccess(facade);
         mvc = MockMvcBuilders.standaloneSetup(
-                        new TraineeController(facade), new TrainerController(facade), new TrainingController(facade))
+                        new TraineeController(facade, profileAccess),
+                        new TrainerController(facade, profileAccess),
+                        new TrainingController(facade))
                 .setControllerAdvice(new RestExceptionHandler())
+                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
                 .build();
     }
 

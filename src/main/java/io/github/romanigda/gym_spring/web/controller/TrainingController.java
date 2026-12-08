@@ -5,7 +5,6 @@ import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TrainingApi;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.NewTrainingRequest;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,8 +23,7 @@ public class TrainingController implements TrainingApi {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<Void> addTraining(NewTrainingRequest training, HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.fromRequest(request);
+    public ResponseEntity<Void> addTraining(NewTrainingRequest training, BasicCredentials credentials) {
         var newTraining = new NewTraining(training.traineeUsername(), training.trainerUsername(),
                 training.trainingName(), null, training.trainingDate(), training.trainingDuration());
         facade.addTraining(credentials.username(), credentials.password(), newTraining);

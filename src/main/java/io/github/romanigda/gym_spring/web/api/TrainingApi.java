@@ -1,11 +1,12 @@
 package io.github.romanigda.gym_spring.web.api;
 
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.NewTrainingRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,5 +22,5 @@ public interface TrainingApi {
             })
     ResponseEntity<Void> addTraining(
             @Valid @RequestBody NewTrainingRequest training,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 }

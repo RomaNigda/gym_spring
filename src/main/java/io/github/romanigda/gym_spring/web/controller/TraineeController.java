@@ -5,13 +5,13 @@ import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TraineeApi;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeTrainersUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeTrainingResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerSummary;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +29,17 @@ import java.util.List;
 @RequestMapping("/trainees/{username}")
 public class TraineeController implements TraineeApi {
     private final GymFacade facade;
+    private final ProfileAccess profileAccess;
 
-    public TraineeController(GymFacade facade) {
+    public TraineeController(GymFacade facade, ProfileAccess profileAccess) {
         this.facade = facade;
+        this.profileAccess = profileAccess;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<TraineeProfileResponse> getTrainee(String username, HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+    public ResponseEntity<TraineeProfileResponse> getTrainee(String username, BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var trainee = facade.selectTrainee(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, false));
     }
@@ -47,8 +49,8 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<TraineeProfileResponse> updateTrainee(
             String username,
             TraineeProfileUpdateRequest update,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var changes = new Trainee(update.firstName(), update.lastName(), update.isActive(),
                 update.dateOfBirth(), update.address());
         var updated = facade.updateTrainee(username, credentials.password(), changes);
@@ -57,8 +59,8 @@ public class TraineeController implements TraineeApi {
 
     @DeleteMapping
     @Override
-    public ResponseEntity<Void> deleteTrainee(String username, HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+    public ResponseEntity<Void> deleteTrainee(String username, BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         facade.deleteTrainee(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
@@ -68,16 +70,16 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<Void> toggleTraineeActive(
             String username,
             ProfileStatusUpdateRequest status,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         facade.toggleTraineeActive(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping(path = "/available-trainers", produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(String username, HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(String username, BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         List<TrainerSummary> trainers = facade.selectTrainersNotAssignedToTrainee(username, credentials.password())
                 .stream().map(TrainerSummary::from).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainers);
@@ -89,8 +91,8 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<List<TrainerSummary>> updateTraineeTrainers(
             String username,
             TraineeTrainersUpdateRequest update,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         List<String> trainerUsernames = update.trainers().stream()
                 .map(TraineeTrainersUpdateRequest.TrainerUsername::username).toList();
         var updated = facade.updateTraineeTrainers(username, credentials.password(), trainerUsernames);
@@ -106,8 +108,8 @@ public class TraineeController implements TraineeApi {
             LocalDate toDate,
             String trainerName,
             String trainingTypeName,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var criteria = new TraineeTrainingCriteria(fromDate, toDate, trainerName, trainingTypeName);
         List<TraineeTrainingResponse> trainings = facade.selectTraineeTrainings(username, credentials.password(), criteria)
                 .stream().map(TraineeTrainingResponse::from).toList();

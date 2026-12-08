@@ -34,9 +34,7 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Object> unauthorized(HttpServletRequest request) {
         HttpHeaders headers = new HttpHeaders();
-        if (BasicCredentials.isRequiredFor(request)) {
-            headers.set(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE);
-        }
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE);
         return error(HttpStatus.UNAUTHORIZED, "Authentication failed", headers, List.of(), request);
     }
 

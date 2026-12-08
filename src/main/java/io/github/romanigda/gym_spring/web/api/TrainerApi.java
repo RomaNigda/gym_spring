@@ -6,10 +6,10 @@ import io.github.romanigda.gym_spring.web.dto.TrainerProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TrainerTrainingResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -35,7 +35,7 @@ public interface TrainerApi {
     ResponseEntity<TrainerProfileResponse> getTrainer(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Update the authenticated trainer's profile",
             description = "Updates first name, last name and active status. Specialization is read-only.",
@@ -50,7 +50,7 @@ public interface TrainerApi {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody TrainerProfileUpdateRequest update,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Toggle the authenticated trainer's active status",
             description = "Each call switches the current status. The isActive field is required by the request contract.",
@@ -65,7 +65,7 @@ public interface TrainerApi {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody ProfileStatusUpdateRequest status,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "List the authenticated trainer's trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainer trainings"),
@@ -81,5 +81,5 @@ public interface TrainerApi {
             @RequestParam(name = "toDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate toDate,
             @RequestParam(name = "traineeName", required = false) String traineeName,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 }

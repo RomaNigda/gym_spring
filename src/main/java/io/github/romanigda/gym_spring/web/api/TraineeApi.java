@@ -8,10 +8,10 @@ import io.github.romanigda.gym_spring.web.dto.TraineeTrainersUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeTrainingResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerSummary;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -37,7 +37,7 @@ public interface TraineeApi {
     ResponseEntity<TraineeProfileResponse> getTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Update the authenticated trainee's profile",
             description = "Replaces the editable profile fields. Omitted optional fields are cleared.",
@@ -52,7 +52,7 @@ public interface TraineeApi {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeProfileUpdateRequest update,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Delete the authenticated trainee's profile and related trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainee profile deleted", content = @Content),
@@ -64,7 +64,7 @@ public interface TraineeApi {
     ResponseEntity<Void> deleteTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Toggle the authenticated trainee's active status",
             description = "Each call switches the current status. The isActive field is required by the request contract.",
@@ -79,7 +79,7 @@ public interface TraineeApi {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody ProfileStatusUpdateRequest status,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "List active trainers not assigned to the authenticated trainee", responses = {
             @ApiResponse(responseCode = "200", description = "Available trainers"),
@@ -91,7 +91,7 @@ public interface TraineeApi {
     ResponseEntity<List<TrainerSummary>> getAvailableTrainers(
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "Replace the authenticated trainee's assigned trainers", responses = {
             @ApiResponse(responseCode = "200", description = "Updated trainer list"),
@@ -104,7 +104,7 @@ public interface TraineeApi {
             @PathVariable("username") @NotBlank @Size(max = 255)
             @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeTrainersUpdateRequest update,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 
     @Operation(summary = "List the authenticated trainee's trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainee trainings"),
@@ -121,5 +121,5 @@ public interface TraineeApi {
             LocalDate toDate,
             @RequestParam(name = "trainerName", required = false) String trainerName,
             @RequestParam(name = "trainingTypeName", required = false) String trainingTypeName,
-            HttpServletRequest request);
+            @Parameter(hidden = true) BasicCredentials credentials);
 }

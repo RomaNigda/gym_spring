@@ -79,7 +79,7 @@ In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets 
 | `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username` and `password` |
 | `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
 | `GET /auth/login` | HTTP Basic credentials in the `Authorization` header | `200` with an empty body |
-| `PUT /users/password` | JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body |
+| `PUT /users/password` | JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
 | `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
 | `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
 | `DELETE /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with an empty body |

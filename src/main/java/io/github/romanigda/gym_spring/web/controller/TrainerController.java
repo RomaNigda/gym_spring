@@ -5,11 +5,11 @@ import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TrainerApi;
 import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TrainerTrainingResponse;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,15 +26,17 @@ import java.util.List;
 @RequestMapping("/trainers/{username}")
 public class TrainerController implements TrainerApi {
     private final GymFacade facade;
+    private final ProfileAccess profileAccess;
 
-    public TrainerController(GymFacade facade) {
+    public TrainerController(GymFacade facade, ProfileAccess profileAccess) {
         this.facade = facade;
+        this.profileAccess = profileAccess;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<TrainerProfileResponse> getTrainer(String username, HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+    public ResponseEntity<TrainerProfileResponse> getTrainer(String username, BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var trainer = facade.selectTrainer(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(TrainerProfileResponse.from(trainer, false));
@@ -45,8 +47,8 @@ public class TrainerController implements TrainerApi {
     public ResponseEntity<TrainerProfileResponse> updateTrainer(
             String username,
             TrainerProfileUpdateRequest update,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var changes = new Trainer(update.firstName(), update.lastName(), update.isActive(), null);
         var updated = facade.updateTrainer(username, credentials.password(), changes);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -58,8 +60,8 @@ public class TrainerController implements TrainerApi {
     public ResponseEntity<Void> toggleTrainerActive(
             String username,
             ProfileStatusUpdateRequest status,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         facade.toggleTrainerActive(username, credentials.password());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
@@ -71,8 +73,8 @@ public class TrainerController implements TrainerApi {
             LocalDate fromDate,
             LocalDate toDate,
             String traineeName,
-            HttpServletRequest request) {
-        BasicCredentials credentials = BasicCredentials.forProfile(request, username, facade);
+            BasicCredentials credentials) {
+        profileAccess.requireOwner(username, credentials);
         var criteria = new TrainerTrainingCriteria(fromDate, toDate, traineeName);
         List<TrainerTrainingResponse> trainings = facade.selectTrainerTrainings(username, credentials.password(), criteria)
                 .stream().map(TrainerTrainingResponse::from).toList();
