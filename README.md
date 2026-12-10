@@ -78,6 +78,25 @@ java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
 In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets the
 `postgres` service on the internal network. Values can be overridden via a `.env` file.
 
+## Health checks
+
+`GET /actuator/health` reports the overall status and the status of each check.
+Actuator returns HTTP `200` when healthy and `503` when a check is `DOWN`.
+
+| Check | What it verifies |
+|---|---|
+| `db` | Spring Boot can connect to PostgreSQL. |
+| `databaseMigrations` | Flyway can validate the recorded migrations. |
+| `trainingTypes` | The training type catalog can be read and contains at least one entry. |
+| `dataIntegrity` | Accounts have exactly one profile, trainers have valid specializations, trainings have valid references and positive durations, and assignments reference existing profiles. |
+
+The data integrity check runs one read-only SQL statement with a three-second
+query timeout. If health details are enabled, it reports only the failed check
+categories.
+
+The health endpoint can be used by monitoring without account credentials. Check
+details are hidden by default.
+
 ## REST API
 
 | Method and path | Request | Success |
