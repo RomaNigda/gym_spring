@@ -62,9 +62,31 @@ To build and run the executable JAR:
 java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
 ```
 
-### Configuration
+### Spring profiles
 
-`src/main/resources/application.properties` reads environment variables with defaults:
+Spring Boot loads `application-<profile>.properties` to configure the PostgreSQL connection.
+`local` is the default profile. Usual IDE, Maven, and Docker Compose runs use it.
+
+| Profile | Database environment variables |
+|---------|--------------------------------|
+| `local` | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (local defaults below) |
+| `dev` | `DEV_DB_URL`, `DEV_DB_USERNAME`, `DEV_DB_PASSWORD` |
+| `stg` | `STG_DB_URL`, `STG_DB_USERNAME`, `STG_DB_PASSWORD` |
+| `prod` | `PROD_DB_URL`, `PROD_DB_USERNAME`, `PROD_DB_PASSWORD` |
+
+Give each environment its own PostgreSQL database and credentials. For `dev`, `stg`,
+and `prod`, supply all three environment variables before starting the application.
+To start the packaged application with the development connection, run:
+
+```shell
+SPRING_PROFILES_ACTIVE=dev java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
+```
+
+Each profile supplies `gym.datasource.url`, `gym.datasource.username`, and
+`gym.datasource.password` to the same HikariCP configuration. The shared
+Actuator and Hibernate settings are in `application.properties`.
+
+#### Local and Docker Compose settings
 
 | Variable      | Default                                     | Used by          |
 |---------------|---------------------------------------------|------------------|

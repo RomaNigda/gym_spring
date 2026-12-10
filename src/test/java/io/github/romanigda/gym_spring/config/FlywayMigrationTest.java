@@ -459,9 +459,9 @@ class FlywayMigrationTest {
 
     private MapPropertySource migrationProperties() {
         return new MapPropertySource("migration-test", Map.of(
-                "db.url", schemaUrl,
-                "db.username", username,
-                "db.password", password,
+                "gym.datasource.url", schemaUrl,
+                "gym.datasource.username", username,
+                "gym.datasource.password", password,
                 "db.pool.max-size", "2",
                 "hibernate.show_sql", "false",
                 "hibernate.format_sql", "false"));

@@ -30,9 +30,9 @@ public class HibernateConfig {
     };
 
     @Bean(destroyMethod = "close")
-    public HikariDataSource dataSource(@Value("${db.url}") String url,
-                                       @Value("${db.username}") String username,
-                                       @Value("${db.password}") String password,
+    public HikariDataSource dataSource(@Value("${gym.datasource.url}") String url,
+                                       @Value("${gym.datasource.username}") String username,
+                                       @Value("${gym.datasource.password}") String password,
                                        @Value("${db.pool.max-size:10}") int maxPoolSize) {
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(url);
