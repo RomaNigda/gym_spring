@@ -97,6 +97,29 @@ categories.
 The health endpoint can be used by monitoring without account credentials. Check
 details are hidden by default.
 
+## Prometheus metrics
+
+`GET /actuator/prometheus` exposes the application's Micrometer metrics in Prometheus format.
+
+| Exported metric | What it measures |
+|---|---|
+| `gym_authentication_attempts_total` | Credential checks performed by the authentication service, grouped by `result` (`success` or `failure`). |
+| `gym_profiles_registrations_total` | Committed creations by `role` (`trainee` or `trainer`). |
+| `gym_profiles_activity_toggles_total` | Committed status toggles by `role` and resulting `state` (`active` or `inactive`). |
+| `gym_trainees_deleted_total` | Committed trainee deletions. |
+| `gym_training_duration_minutes` | Distribution of scheduled training durations in minutes, including the observation count and total. |
+
+Scrape the endpoint directly with `curl http://localhost:8080/actuator/prometheus`.
+For Prometheus running on the same host, configure the target as follows.
+
+```yaml
+scrape_configs:
+  - job_name: gym-spring
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["localhost:8080"]
+```
+
 ## REST API
 
 | Method and path | Request | Success |

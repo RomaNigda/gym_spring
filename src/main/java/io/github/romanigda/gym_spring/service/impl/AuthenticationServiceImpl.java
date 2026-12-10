@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.service.impl;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
+import io.github.romanigda.gym_spring.metrics.GymMetrics;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,22 +15,30 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     private static final Logger log = LoggerFactory.getLogger(AuthenticationServiceImpl.class);
 
     private final UserDao userDao;
+    private final GymMetrics metrics;
 
-    public AuthenticationServiceImpl(UserDao userDao) {
+    public AuthenticationServiceImpl(UserDao userDao, GymMetrics metrics) {
         this.userDao = userDao;
+        this.metrics = metrics;
     }
 
     @Override
     @Transactional(readOnly = true)
     public void authenticate(String username, String password) {
-        requireCredentials(username, password);
-        boolean matches = userDao.findByUsername(username.trim())
-                .map(user -> user.getPassword().equals(password))
-                .orElse(false);
-        if (!matches) {
-            log.warn("Authentication failed");
-            throw new AuthenticationException("Invalid username or password");
+        try {
+            requireCredentials(username, password);
+            boolean matches = userDao.findByUsername(username.trim())
+                    .map(user -> user.getPassword().equals(password))
+                    .orElse(false);
+            if (!matches) {
+                log.warn("Authentication failed");
+                throw new AuthenticationException("Invalid username or password");
+            }
+        } catch (AuthenticationException exception) {
+            metrics.recordAuthentication(false);
+            throw exception;
         }
+        metrics.recordAuthentication(true);
         log.debug("User authenticated");
     }
 

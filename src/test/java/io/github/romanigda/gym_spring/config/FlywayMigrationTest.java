@@ -402,6 +402,46 @@ class FlywayMigrationTest {
         }
     }
 
+    @Test
+    void exposesFiveGymMetricsAndIgnoresRolledBackWrites() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            var facade = context.getBean(GymFacade.class);
+            var trainer = facade.createTrainer(new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
+            var trainee = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            transaction.executeWithoutResult(status -> {
+                facade.createTrainee(new Trainee("Rolledback", "User", true, null, null));
+                status.setRollbackOnly();
+            });
+
+            facade.login(trainer.getUsername(), trainer.getPassword());
+            assertThrows(AuthenticationException.class, () -> facade.login(trainer.getUsername(), "incorrect"));
+            facade.toggleTrainerActive(trainer.getUsername(), trainer.getPassword());
+            facade.addTraining(trainer.getUsername(), trainer.getPassword(), new NewTraining(
+                    trainee.getUsername(), trainer.getUsername(), "Morning run", null, LocalDate.of(2026, 1, 15), 45));
+            facade.deleteTrainee(trainee.getUsername(), trainee.getPassword());
+
+            int port = context.getWebServer().getPort();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/prometheus"))
+                    .header(HttpHeaders.ACCEPT, "text/plain; version=0.0.4")
+                    .build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(200, response.statusCode());
+            var metrics = response.body().lines().filter(line -> line.startsWith("gym_")).toList();
+            assertTrue(metrics.contains("gym_authentication_attempts_total{result=\"success\"} 4.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_authentication_attempts_total{result=\"failure\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_registrations_total{role=\"trainer\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_registrations_total{role=\"trainee\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_activity_toggles_total{role=\"trainer\",state=\"inactive\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_trainees_deleted_total 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_training_duration_minutes_count 1"), metrics::toString);
+            assertTrue(metrics.contains("gym_training_duration_minutes_sum 45.0"), metrics::toString);
+            assertFalse(response.body().contains(trainer.getUsername()));
+            assertFalse(response.body().contains(trainee.getUsername()));
+        }
+    }
+
     private ServletWebServerApplicationContext startWebApplication() {
         return (ServletWebServerApplicationContext) new SpringApplicationBuilder(GymSpringApplication.class)
                 .initializers(application -> application.getEnvironment().getPropertySources().addFirst(migrationProperties()))

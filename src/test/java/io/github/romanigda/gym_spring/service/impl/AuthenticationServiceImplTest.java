@@ -4,6 +4,7 @@ import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
+import io.github.romanigda.gym_spring.metrics.GymMetrics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,6 +23,9 @@ import static org.mockito.Mockito.when;
 class AuthenticationServiceImplTest {
     @Mock
     private UserDao userDao;
+
+    @Mock
+    private GymMetrics metrics;
 
     @InjectMocks
     private AuthenticationServiceImpl authenticationService;
