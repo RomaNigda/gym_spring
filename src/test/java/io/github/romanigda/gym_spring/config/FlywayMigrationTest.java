@@ -1,5 +1,6 @@
 package io.github.romanigda.gym_spring.config;
 
+import io.github.romanigda.gym_spring.GymSpringApplication;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
@@ -14,6 +15,8 @@ import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.validation.ConstraintViolationException;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
@@ -24,14 +27,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.hibernate5.LocalSessionFactoryBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -282,18 +293,42 @@ class FlywayMigrationTest {
                 + " WHERE table_schema = current_schema() AND table_name = 'users'"));
     }
 
+    @Test
+    void startsBootRestApiWithMigratedSchemaAndRequestLogging() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(GymSpringApplication.class)
+                .initializers(application -> application.getEnvironment().getPropertySources().addFirst(migrationProperties()))
+                .run("--server.port=0");
+             var client = HttpClient.newHttpClient()) {
+            int port = context.getWebServer().getPort();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/training-types")).build();
+
+            var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+
+            assertEquals(401, response.statusCode());
+            assertEquals(BasicCredentials.CHALLENGE,
+                    response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElseThrow());
+            assertTrue(response.headers().firstValue(RestRequestLoggingFilter.TRANSACTION_HEADER).isPresent());
+            assertEquals(DEFAULT_TYPES, trainingTypeNames());
+        }
+    }
+
     private AnnotationConfigApplicationContext newApplicationContext() {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("migration-test", Map.of(
+        context.getEnvironment().getPropertySources().addFirst(migrationProperties());
+        new ConfigDataApplicationContextInitializer().initialize(context);
+        context.register(GymSpringApplication.class);
+        contexts.add(context);
+        return context;
+    }
+
+    private MapPropertySource migrationProperties() {
+        return new MapPropertySource("migration-test", Map.of(
                 "db.url", schemaUrl,
                 "db.username", username,
                 "db.password", password,
                 "db.pool.max-size", "2",
                 "hibernate.show_sql", "false",
-                "hibernate.format_sql", "false")));
-        context.register(AppConfig.class);
-        contexts.add(context);
-        return context;
+                "hibernate.format_sql", "false"));
     }
 
     private void captureTypesBeforeHibernate(AnnotationConfigApplicationContext context,

@@ -1,6 +1,6 @@
 # Gym Spring (Gym CRM)
 
-A Gym CRM back-end built on **plain Spring Framework 6** (no Spring Boot), **Hibernate 6**,
+A Gym CRM back-end built on **Spring Boot 3.5**, **Hibernate 6**,
 **PostgreSQL 15** and **Flyway**. It manages trainees, trainers, their trainings and
 assignments. `GymSpringApplication` starts Spring MVC on embedded Tomcat. REST
 controllers use `GymFacade` to register accounts, verify credentials, and change passwords.
@@ -12,7 +12,7 @@ The original console demo is available with `--demo`.
 |-----------------|----------------------------------------------------------------|
 | Language / JDK  | Java 21                                                        |
 | DI / Tx         | Spring Context, Spring ORM, Spring Tx 6.2 (Java config)        |
-| HTTP / JSON     | Spring MVC, embedded Tomcat, Jackson                          |
+| HTTP / JSON     | Spring Boot Web, Spring MVC, embedded Tomcat, Jackson                          |
 | ORM             | Hibernate 6.6 (`LocalSessionFactoryBean`, `HibernateTransactionManager`) |
 | Validation      | Hibernate Validator 8 (Jakarta Bean Validation)                |
 | Database        | PostgreSQL 15, HikariCP pool                                   |
@@ -42,19 +42,25 @@ docker compose down
 ```
 
 The `Dockerfile` is multi-stage: a `maven:3.9-eclipse-temurin-21` stage builds the jar
-(tests skipped) and copies runtime dependencies to `lib/`; the final
-`eclipse-temurin:21-jre-alpine` image runs
-`java -cp app.jar:lib/* io.github.romanigda.gym_spring.GymSpringApplication`.
+(tests skipped). The final `eclipse-temurin:21-jre-alpine` image runs
+`java -jar app.jar`.
 
 ### Locally (database in Docker, app from IDE/Maven)
 
 ```shell
 docker compose up -d postgres
-./mvnw compile exec:java -Dexec.mainClass=io.github.romanigda.gym_spring.GymSpringApplication
+./mvnw spring-boot:run
 ```
 
 or just run `GymSpringApplication.main` from the IDE. The default `DB_URL` points to
-`localhost:5433`.
+`localhost:5433`. Swagger UI is at `http://localhost:8080/swagger-ui.html`.
+
+To build and run the executable JAR:
+
+```shell
+./mvnw package
+java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
+```
 
 ### Configuration
 
