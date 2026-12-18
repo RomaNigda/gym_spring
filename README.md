@@ -109,12 +109,13 @@ Actuator returns HTTP `200` when healthy and `503` when a check is `DOWN`.
 |---|---|
 | `db` | Spring Boot can connect to PostgreSQL. |
 | `databaseMigrations` | Flyway can validate the recorded migrations. |
-| `trainingTypes` | The training type catalog can be read and contains at least one entry. |
-| `dataIntegrity` | Accounts have exactly one profile, trainers have valid specializations, trainings have valid references and positive durations, and assignments reference existing profiles. |
+| `connectionPool` | The HikariCP pool is running and accepts connection requests. |
+| `hibernate` | Hibernate can execute a mapped ORM query in a read-only transaction. |
 
-The data integrity check runs one read-only SQL statement with a three-second
-query timeout. If health details are enabled, it reports only the failed check
-categories.
+`GET /actuator/health/readiness` includes Spring Boot's readiness state, database
+connectivity, pool state, Hibernate query execution and Flyway validation.
+`GET /actuator/health/liveness` reports the application's own liveness state,
+independently of PostgreSQL. The ORM probe succeeds even when the table has no rows.
 
 The health endpoint can be used by monitoring without account credentials. Check
 details are hidden by default.

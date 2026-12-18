@@ -1,6 +1,7 @@
 package io.github.romanigda.gym_spring.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.HikariDataSource;
 import io.github.romanigda.gym_spring.GymSpringApplication;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
@@ -12,7 +13,6 @@ import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
-import io.github.romanigda.gym_spring.health.DataIntegrityHealthIndicator;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
@@ -313,20 +313,21 @@ class FlywayMigrationTest {
     }
 
     @Test
-    void reportsActuatorHealthForMigrationAndCatalogFailures() throws Exception {
+    void reportsReadinessForMigrationAndPersistenceFailures() throws Exception {
         try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
             int port = context.getWebServer().getPort();
-            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health")).build();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness")).build();
             var json = new ObjectMapper();
 
             var healthy = client.send(request, HttpResponse.BodyHandlers.ofString());
             assertEquals(200, healthy.statusCode());
-            var healthyBody = json.readTree(healthy.body());
-            assertEquals("UP", healthyBody.path("status").asText());
-            var components = healthyBody.path("components");
+            var body = json.readTree(healthy.body());
+            assertEquals("UP", body.path("status").asText());
+            var components = body.path("components");
             assertEquals("UP", components.path("db").path("status").asText());
             assertEquals("UP", components.path("databaseMigrations").path("status").asText());
-            assertEquals("UP", components.path("trainingTypes").path("status").asText());
+            assertEquals("UP", components.path("connectionPool").path("status").asText());
+            assertEquals("UP", components.path("hibernate").path("status").asText());
             assertFalse(components.path("db").has("details"));
 
             execute("UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'");
@@ -334,71 +335,52 @@ class FlywayMigrationTest {
             assertEquals(503, invalidMigration.statusCode());
             var invalidMigrationComponents = json.readTree(invalidMigration.body()).path("components");
             assertEquals("DOWN", invalidMigrationComponents.path("databaseMigrations").path("status").asText());
-            assertEquals("UP", invalidMigrationComponents.path("trainingTypes").path("status").asText());
+            assertEquals("UP", invalidMigrationComponents.path("hibernate").path("status").asText());
             assertFalse(invalidMigrationComponents.path("databaseMigrations").has("details"));
 
             execute("UPDATE flyway_schema_history SET checksum = checksum - 1 WHERE version = '1'");
             execute("DELETE FROM training_type");
             var emptyCatalog = client.send(request, HttpResponse.BodyHandlers.ofString());
-            assertEquals(503, emptyCatalog.statusCode());
-            var emptyCatalogComponents = json.readTree(emptyCatalog.body()).path("components");
-            assertEquals("UP", emptyCatalogComponents.path("databaseMigrations").path("status").asText());
-            assertEquals("DOWN", emptyCatalogComponents.path("trainingTypes").path("status").asText());
+            assertEquals(200, emptyCatalog.statusCode());
+            assertEquals("UP", json.readTree(emptyCatalog.body()).path("status").asText());
+
+            execute("ALTER TABLE training RENAME TO training_unavailable");
+            var persistenceUnavailable = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, persistenceUnavailable.statusCode());
+            var unavailableComponents = json.readTree(persistenceUnavailable.body()).path("components");
+            assertEquals("UP", unavailableComponents.path("db").path("status").asText());
+            assertEquals("UP", unavailableComponents.path("databaseMigrations").path("status").asText());
+            assertEquals("DOWN", unavailableComponents.path("hibernate").path("status").asText());
+            assertFalse(unavailableComponents.path("hibernate").has("details"));
+
+            execute("ALTER TABLE training_unavailable RENAME TO training");
+            var recovered = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, recovered.statusCode());
+            assertEquals("UP", json.readTree(recovered.body()).path("status").asText());
         }
     }
 
     @Test
-    void detectsInconsistentProfilesTrainingsAndAssignments() throws Exception {
+    void reportsReadinessDownWhenPoolIsClosedAndLivenessStaysUp() throws Exception {
         try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
-            var facade = context.getBean(GymFacade.class);
-            var instructor = facade.createTrainer(
-                    new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
-            var member = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
-            facade.addTraining(instructor.getUsername(), instructor.getPassword(), new NewTraining(
-                    member.getUsername(), instructor.getUsername(), "Morning run", null,
-                    LocalDate.of(2026, 1, 15), 45));
-            var indicator = context.getBean(DataIntegrityHealthIndicator.class);
             int port = context.getWebServer().getPort();
-            var uri = URI.create("http://127.0.0.1:" + port + "/actuator/health/dataIntegrity");
-            var request = HttpRequest.newBuilder(uri).build();
+            var readiness = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness")).build();
+            var liveness = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/liveness")).build();
             var json = new ObjectMapper();
 
-            var healthy = client.send(request, HttpResponse.BodyHandlers.ofString());
-            assertEquals(200, healthy.statusCode());
-            assertEquals("UP", json.readTree(healthy.body()).path("status").asText());
+            assertEquals(200, client.send(readiness, HttpResponse.BodyHandlers.discarding()).statusCode());
+            context.getBean(HikariDataSource.class).close();
 
-            execute("INSERT INTO trainee (id) SELECT id FROM trainer");
-            execute("UPDATE training SET training_duration = 0");
-            // Simulate a legacy association table with a missing constraint in this isolated schema.
-            execute("""
-                    DO $$
-                    DECLARE trainee_fk name;
-                    BEGIN
-                        SELECT conname INTO STRICT trainee_fk
-                          FROM pg_constraint
-                         WHERE conrelid = 'trainee_trainer'::regclass
-                           AND confrelid = 'trainee'::regclass
-                           AND contype = 'f';
-                        EXECUTE format('ALTER TABLE trainee_trainer DROP CONSTRAINT %I', trainee_fk);
-                    END
-                    $$;
-                    """);
-            execute("INSERT INTO trainee_trainer (trainee_id, trainer_id) SELECT -1, id FROM trainer");
-
-            var unhealthy = client.send(request, HttpResponse.BodyHandlers.ofString());
+            var unhealthy = client.send(readiness, HttpResponse.BodyHandlers.ofString());
             assertEquals(503, unhealthy.statusCode());
-            var health = json.readTree(unhealthy.body());
-            assertEquals("DOWN", health.path("status").asText());
-            assertFalse(health.has("details"));
-            assertEquals(List.of("profiles", "trainings", "assignments"),
-                    indicator.health().getDetails().get("failedChecks"));
+            var components = json.readTree(unhealthy.body()).path("components");
+            assertEquals("DOWN", components.path("connectionPool").path("status").asText());
+            assertEquals("DOWN", components.path("db").path("status").asText());
+            assertEquals("DOWN", components.path("hibernate").path("status").asText());
 
-            execute("DELETE FROM trainee_trainer WHERE trainee_id = -1");
-            execute("UPDATE training SET training_duration = 45");
-            execute("DELETE FROM trainee WHERE id IN (SELECT id FROM trainer)");
-            var recovered = client.send(request, HttpResponse.BodyHandlers.ofString());
-            assertEquals(200, recovered.statusCode());
-            assertEquals("UP", json.readTree(recovered.body()).path("status").asText());
+            var alive = client.send(liveness, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, alive.statusCode());
+            assertEquals("UP", json.readTree(alive.body()).path("status").asText());
         }
     }
 
