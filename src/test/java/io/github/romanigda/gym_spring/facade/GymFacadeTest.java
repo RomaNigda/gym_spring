@@ -6,6 +6,7 @@ import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
+import io.github.romanigda.gym_spring.metrics.GymMetrics;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
@@ -40,6 +41,9 @@ class GymFacadeTest {
     private TrainerService trainerService;
     @Mock
     private TrainingService trainingService;
+
+    @Mock
+    private GymMetrics metrics;
 
     @InjectMocks
     private GymFacade facade;

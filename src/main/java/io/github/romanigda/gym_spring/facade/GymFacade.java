@@ -8,6 +8,8 @@ import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.ValidationException;
+import io.github.romanigda.gym_spring.metrics.GymMetrics;
+import io.github.romanigda.gym_spring.metrics.GymMetrics.ProfileRole;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
@@ -23,22 +25,28 @@ public class GymFacade {
     private final TraineeService traineeService;
     private final TrainerService trainerService;
     private final TrainingService trainingService;
+    private final GymMetrics metrics;
 
     public GymFacade(AuthenticationService authenticationService, TraineeService traineeService,
-                     TrainerService trainerService, TrainingService trainingService) {
+                     TrainerService trainerService, TrainingService trainingService, GymMetrics metrics) {
         this.authenticationService = authenticationService;
         this.traineeService = traineeService;
         this.trainerService = trainerService;
         this.trainingService = trainingService;
+        this.metrics = metrics;
     }
 
 
     public Trainer createTrainer(Trainer trainer) {
-        return trainerService.create(trainer);
+        Trainer created = trainerService.create(trainer);
+        metrics.recordProfileCreated(ProfileRole.TRAINER);
+        return created;
     }
 
     public Trainee createTrainee(Trainee trainee) {
-        return traineeService.create(trainee);
+        Trainee created = traineeService.create(trainee);
+        metrics.recordProfileCreated(ProfileRole.TRAINEE);
+        return created;
     }
 
     public void login(String username, String password) {
@@ -99,17 +107,22 @@ public class GymFacade {
 
     public boolean toggleTraineeActive(String username, String password) {
         authenticateTrainee(username, password);
-        return traineeService.toggleActive(username);
+        boolean active = traineeService.toggleActive(username);
+        metrics.recordActivityToggle(ProfileRole.TRAINEE, active);
+        return active;
     }
 
     public boolean toggleTrainerActive(String username, String password) {
         authenticateTrainer(username, password);
-        return trainerService.toggleActive(username);
+        boolean active = trainerService.toggleActive(username);
+        metrics.recordActivityToggle(ProfileRole.TRAINER, active);
+        return active;
     }
 
     public void deleteTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
         traineeService.deleteByUsername(username);
+        metrics.recordTraineeDeleted();
     }
 
     public List<Training> selectTraineeTrainings(String username, String password, TraineeTrainingCriteria criteria) {
@@ -124,7 +137,9 @@ public class GymFacade {
 
     public Training addTraining(String username, String password, NewTraining newTraining) {
         authenticateTrainer(username, password);
-        return trainingService.addTraining(newTraining);
+        Training training = trainingService.addTraining(newTraining);
+        metrics.recordTrainingDuration(training.getTrainingDuration());
+        return training;
     }
 
     public List<TrainingType> getTrainingTypes(String username, String password) {

@@ -1,5 +1,8 @@
 package io.github.romanigda.gym_spring.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.HikariDataSource;
+import io.github.romanigda.gym_spring.GymSpringApplication;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
@@ -14,6 +17,8 @@ import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
+import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.validation.ConstraintViolationException;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
@@ -24,14 +29,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.hibernate5.LocalSessionFactoryBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -282,18 +295,158 @@ class FlywayMigrationTest {
                 + " WHERE table_schema = current_schema() AND table_name = 'users'"));
     }
 
+    @Test
+    void startsBootRestApiWithMigratedSchemaAndRequestLogging() throws Exception {
+        try (var context = startWebApplication();
+             var client = HttpClient.newHttpClient()) {
+            int port = context.getWebServer().getPort();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/training-types")).build();
+
+            var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+
+            assertEquals(401, response.statusCode());
+            assertEquals(BasicCredentials.CHALLENGE,
+                    response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElseThrow());
+            assertTrue(response.headers().firstValue(RestRequestLoggingFilter.TRANSACTION_HEADER).isPresent());
+            assertEquals(DEFAULT_TYPES, trainingTypeNames());
+        }
+    }
+
+    @Test
+    void reportsReadinessForMigrationAndPersistenceFailures() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            int port = context.getWebServer().getPort();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness")).build();
+            var json = new ObjectMapper();
+
+            var healthy = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, healthy.statusCode());
+            var body = json.readTree(healthy.body());
+            assertEquals("UP", body.path("status").asText());
+            var components = body.path("components");
+            assertEquals("UP", components.path("db").path("status").asText());
+            assertEquals("UP", components.path("databaseMigrations").path("status").asText());
+            assertEquals("UP", components.path("connectionPool").path("status").asText());
+            assertEquals("UP", components.path("hibernate").path("status").asText());
+            assertFalse(components.path("db").has("details"));
+
+            execute("UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'");
+            var invalidMigration = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, invalidMigration.statusCode());
+            var invalidMigrationComponents = json.readTree(invalidMigration.body()).path("components");
+            assertEquals("DOWN", invalidMigrationComponents.path("databaseMigrations").path("status").asText());
+            assertEquals("UP", invalidMigrationComponents.path("hibernate").path("status").asText());
+            assertFalse(invalidMigrationComponents.path("databaseMigrations").has("details"));
+
+            execute("UPDATE flyway_schema_history SET checksum = checksum - 1 WHERE version = '1'");
+            execute("DELETE FROM training_type");
+            var emptyCatalog = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, emptyCatalog.statusCode());
+            assertEquals("UP", json.readTree(emptyCatalog.body()).path("status").asText());
+
+            execute("ALTER TABLE training RENAME TO training_unavailable");
+            var persistenceUnavailable = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, persistenceUnavailable.statusCode());
+            var unavailableComponents = json.readTree(persistenceUnavailable.body()).path("components");
+            assertEquals("UP", unavailableComponents.path("db").path("status").asText());
+            assertEquals("UP", unavailableComponents.path("databaseMigrations").path("status").asText());
+            assertEquals("DOWN", unavailableComponents.path("hibernate").path("status").asText());
+            assertFalse(unavailableComponents.path("hibernate").has("details"));
+
+            execute("ALTER TABLE training_unavailable RENAME TO training");
+            var recovered = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, recovered.statusCode());
+            assertEquals("UP", json.readTree(recovered.body()).path("status").asText());
+        }
+    }
+
+    @Test
+    void reportsReadinessDownWhenPoolIsClosedAndLivenessStaysUp() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            int port = context.getWebServer().getPort();
+            var readiness = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/readiness")).build();
+            var liveness = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/liveness")).build();
+            var json = new ObjectMapper();
+
+            assertEquals(200, client.send(readiness, HttpResponse.BodyHandlers.discarding()).statusCode());
+            context.getBean(HikariDataSource.class).close();
+
+            var unhealthy = client.send(readiness, HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, unhealthy.statusCode());
+            var components = json.readTree(unhealthy.body()).path("components");
+            assertEquals("DOWN", components.path("connectionPool").path("status").asText());
+            assertEquals("DOWN", components.path("db").path("status").asText());
+            assertEquals("DOWN", components.path("hibernate").path("status").asText());
+
+            var alive = client.send(liveness, HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, alive.statusCode());
+            assertEquals("UP", json.readTree(alive.body()).path("status").asText());
+        }
+    }
+
+    @Test
+    void exposesFiveGymMetricsAndIgnoresRolledBackWrites() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            var facade = context.getBean(GymFacade.class);
+            var trainer = facade.createTrainer(new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
+            var trainee = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            transaction.executeWithoutResult(status -> {
+                facade.createTrainee(new Trainee("Rolledback", "User", true, null, null));
+                status.setRollbackOnly();
+            });
+
+            facade.login(trainer.getUsername(), trainer.getPassword());
+            assertThrows(AuthenticationException.class, () -> facade.login(trainer.getUsername(), "incorrect"));
+            facade.toggleTrainerActive(trainer.getUsername(), trainer.getPassword());
+            facade.addTraining(trainer.getUsername(), trainer.getPassword(), new NewTraining(
+                    trainee.getUsername(), trainer.getUsername(), "Morning run", null, LocalDate.of(2026, 1, 15), 45));
+            facade.deleteTrainee(trainee.getUsername(), trainee.getPassword());
+
+            int port = context.getWebServer().getPort();
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/prometheus"))
+                    .header(HttpHeaders.ACCEPT, "text/plain; version=0.0.4")
+                    .build();
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(200, response.statusCode());
+            var metrics = response.body().lines().filter(line -> line.startsWith("gym_")).toList();
+            assertTrue(metrics.contains("gym_authentication_attempts_total{result=\"success\"} 4.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_authentication_attempts_total{result=\"failure\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_registrations_total{role=\"trainer\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_registrations_total{role=\"trainee\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_profiles_activity_toggles_total{role=\"trainer\",state=\"inactive\"} 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_trainees_deleted_total 1.0"), metrics::toString);
+            assertTrue(metrics.contains("gym_training_duration_minutes_count 1"), metrics::toString);
+            assertTrue(metrics.contains("gym_training_duration_minutes_sum 45.0"), metrics::toString);
+            assertFalse(response.body().contains(trainer.getUsername()));
+            assertFalse(response.body().contains(trainee.getUsername()));
+        }
+    }
+
+    private ServletWebServerApplicationContext startWebApplication() {
+        return (ServletWebServerApplicationContext) new SpringApplicationBuilder(GymSpringApplication.class)
+                .initializers(application -> application.getEnvironment().getPropertySources().addFirst(migrationProperties()))
+                .run("--server.port=0");
+    }
+
     private AnnotationConfigApplicationContext newApplicationContext() {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("migration-test", Map.of(
-                "db.url", schemaUrl,
-                "db.username", username,
-                "db.password", password,
-                "db.pool.max-size", "2",
-                "hibernate.show_sql", "false",
-                "hibernate.format_sql", "false")));
-        context.register(AppConfig.class);
+        context.getEnvironment().getPropertySources().addFirst(migrationProperties());
+        new ConfigDataApplicationContextInitializer().initialize(context);
+        context.register(GymSpringApplication.class);
         contexts.add(context);
         return context;
+    }
+
+    private MapPropertySource migrationProperties() {
+        return new MapPropertySource("migration-test", Map.of(
+                "gym.datasource.url", schemaUrl,
+                "gym.datasource.username", username,
+                "gym.datasource.password", password,
+                "db.pool.max-size", "2",
+                "hibernate.show_sql", "false",
+                "hibernate.format_sql", "false"));
     }
 
     private void captureTypesBeforeHibernate(AnnotationConfigApplicationContext context,

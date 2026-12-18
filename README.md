@@ -1,6 +1,6 @@
 # Gym Spring (Gym CRM)
 
-A Gym CRM back-end built on **plain Spring Framework 6** (no Spring Boot), **Hibernate 6**,
+A Gym CRM back-end built on **Spring Boot 3.5**, **Hibernate 6**,
 **PostgreSQL 15** and **Flyway**. It manages trainees, trainers, their trainings and
 assignments. `GymSpringApplication` starts Spring MVC on embedded Tomcat. REST
 controllers use `GymFacade` to register accounts, verify credentials, and change passwords.
@@ -12,7 +12,7 @@ The original console demo is available with `--demo`.
 |-----------------|----------------------------------------------------------------|
 | Language / JDK  | Java 21                                                        |
 | DI / Tx         | Spring Context, Spring ORM, Spring Tx 6.2 (Java config)        |
-| HTTP / JSON     | Spring MVC, embedded Tomcat, Jackson                          |
+| HTTP / JSON     | Spring Boot Web, Spring MVC, embedded Tomcat, Jackson                          |
 | ORM             | Hibernate 6.6 (`LocalSessionFactoryBean`, `HibernateTransactionManager`) |
 | Validation      | Hibernate Validator 8 (Jakarta Bean Validation)                |
 | Database        | PostgreSQL 15, HikariCP pool                                   |
@@ -42,23 +42,51 @@ docker compose down
 ```
 
 The `Dockerfile` is multi-stage: a `maven:3.9-eclipse-temurin-21` stage builds the jar
-(tests skipped) and copies runtime dependencies to `lib/`; the final
-`eclipse-temurin:21-jre-alpine` image runs
-`java -cp app.jar:lib/* io.github.romanigda.gym_spring.GymSpringApplication`.
+(tests skipped). The final `eclipse-temurin:21-jre-alpine` image runs
+`java -jar app.jar`.
 
 ### Locally (database in Docker, app from IDE/Maven)
 
 ```shell
 docker compose up -d postgres
-./mvnw compile exec:java -Dexec.mainClass=io.github.romanigda.gym_spring.GymSpringApplication
+./mvnw spring-boot:run
 ```
 
 or just run `GymSpringApplication.main` from the IDE. The default `DB_URL` points to
-`localhost:5433`.
+`localhost:5433`. Swagger UI is at `http://localhost:8080/swagger-ui.html`.
 
-### Configuration
+To build and run the executable JAR:
 
-`src/main/resources/application.properties` reads environment variables with defaults:
+```shell
+./mvnw package
+java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
+```
+
+### Spring profiles
+
+Spring Boot loads `application-<profile>.properties` to configure the PostgreSQL connection.
+`local` is the default profile. Usual IDE, Maven, and Docker Compose runs use it.
+
+| Profile | Database environment variables |
+|---------|--------------------------------|
+| `local` | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (local defaults below) |
+| `dev` | `DEV_DB_URL`, `DEV_DB_USERNAME`, `DEV_DB_PASSWORD` |
+| `stg` | `STG_DB_URL`, `STG_DB_USERNAME`, `STG_DB_PASSWORD` |
+| `prod` | `PROD_DB_URL`, `PROD_DB_USERNAME`, `PROD_DB_PASSWORD` |
+
+Give each environment its own PostgreSQL database and credentials. For `dev`, `stg`,
+and `prod`, supply all three environment variables before starting the application.
+To start the packaged application with the development connection, run:
+
+```shell
+SPRING_PROFILES_ACTIVE=dev java -jar target/gym_spring-0.0.1-SNAPSHOT.jar
+```
+
+Each profile supplies `gym.datasource.url`, `gym.datasource.username`, and
+`gym.datasource.password` to the same HikariCP configuration. The shared
+Actuator and Hibernate settings are in `application.properties`.
+
+#### Local and Docker Compose settings
 
 | Variable      | Default                                     | Used by          |
 |---------------|---------------------------------------------|------------------|
@@ -71,6 +99,49 @@ or just run `GymSpringApplication.main` from the IDE. The default `DB_URL` point
 
 In Docker Compose the app's `DB_URL` is built from `DB_NAME` and always targets the
 `postgres` service on the internal network. Values can be overridden via a `.env` file.
+
+## Health checks
+
+`GET /actuator/health` reports the overall status and the status of each check.
+Actuator returns HTTP `200` when healthy and `503` when a check is `DOWN`.
+
+| Check | What it verifies |
+|---|---|
+| `db` | Spring Boot can connect to PostgreSQL. |
+| `databaseMigrations` | Flyway can validate the recorded migrations. |
+| `connectionPool` | The HikariCP pool is running and accepts connection requests. |
+| `hibernate` | Hibernate can execute a mapped ORM query in a read-only transaction. |
+
+`GET /actuator/health/readiness` includes Spring Boot's readiness state, database
+connectivity, pool state, Hibernate query execution and Flyway validation.
+`GET /actuator/health/liveness` reports the application's own liveness state,
+independently of PostgreSQL. The ORM probe succeeds even when the table has no rows.
+
+The health endpoint can be used by monitoring without account credentials. Check
+details are hidden by default.
+
+## Prometheus metrics
+
+`GET /actuator/prometheus` exposes the application's Micrometer metrics in Prometheus format.
+
+| Exported metric | What it measures |
+|---|---|
+| `gym_authentication_attempts_total` | Credential checks performed by the authentication service, grouped by `result` (`success` or `failure`). |
+| `gym_profiles_registrations_total` | Committed creations by `role` (`trainee` or `trainer`). |
+| `gym_profiles_activity_toggles_total` | Committed status toggles by `role` and resulting `state` (`active` or `inactive`). |
+| `gym_trainees_deleted_total` | Committed trainee deletions. |
+| `gym_training_duration_minutes` | Distribution of scheduled training durations in minutes, including the observation count and total. |
+
+Scrape the endpoint directly with `curl http://localhost:8080/actuator/prometheus`.
+For Prometheus running on the same host, configure the target as follows.
+
+```yaml
+scrape_configs:
+  - job_name: gym-spring
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["localhost:8080"]
+```
 
 ## REST API
 

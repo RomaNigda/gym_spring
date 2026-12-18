@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.slf4j.event.Level;
+import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+@Component
 public class RestRequestLoggingFilter extends OncePerRequestFilter {
     public static final String TRANSACTION_HEADER = "X-Transaction-Id";
     public static final String TRANSACTION_ID = "transactionId";

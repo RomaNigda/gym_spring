@@ -1,29 +1,36 @@
 package io.github.romanigda.gym_spring;
 
-import io.github.romanigda.gym_spring.config.AppConfig;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 
 import java.time.LocalDate;
 import java.util.List;
 
+@SpringBootApplication(exclude = {FlywayAutoConfiguration.class, HibernateJpaAutoConfiguration.class})
 public class GymSpringApplication {
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         if (args.length == 1 && "--demo".equals(args[0])) {
             runDemo();
             return;
         }
-        GymRestApplication.main(args);
+        SpringApplication.run(GymSpringApplication.class, args);
     }
 
     private static void runDemo() {
-        try (var context = new AnnotationConfigApplicationContext(AppConfig.class)) {
+        try (var context = new SpringApplicationBuilder(GymSpringApplication.class)
+                .web(WebApplicationType.NONE)
+                .run()) {
             var facade = context.getBean(GymFacade.class);
 
             Trainer trainer = facade.createTrainer(
