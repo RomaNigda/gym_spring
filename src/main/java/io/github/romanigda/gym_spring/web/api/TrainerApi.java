@@ -24,12 +24,12 @@ import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
 
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public interface TrainerApi {
     @Operation(summary = "Get the authenticated trainer's profile and assigned trainees", responses = {
             @ApiResponse(responseCode = "200", description = "Trainer profile"),
             @ApiResponse(responseCode = "400", description = "Invalid username"),
-            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
             @ApiResponse(responseCode = "403", description = "Access to another account"),
             @ApiResponse(responseCode = "404", description = "Trainer profile not found")
     })
@@ -43,7 +43,7 @@ public interface TrainerApi {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Updated trainer profile"),
                     @ApiResponse(responseCode = "400", description = "Invalid profile data"),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
                     @ApiResponse(responseCode = "403", description = "Access to another account"),
                     @ApiResponse(responseCode = "404", description = "Trainer profile not found")
             })
@@ -58,7 +58,7 @@ public interface TrainerApi {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Trainer status switched", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Invalid username or request data"),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
                     @ApiResponse(responseCode = "403", description = "Access to another account"),
                     @ApiResponse(responseCode = "404", description = "Trainer profile not found")
             })
@@ -71,7 +71,7 @@ public interface TrainerApi {
     @Operation(summary = "List the authenticated trainer's trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainer trainings"),
             @ApiResponse(responseCode = "400", description = "Invalid username or filters"),
-            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+            @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
             @ApiResponse(responseCode = "403", description = "Access to another account")
     })
     ResponseEntity<List<TrainerTrainingResponse>> getTrainerTrainings(

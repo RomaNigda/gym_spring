@@ -6,16 +6,13 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
-import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +49,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
         when(facade.selectTrainee(TRAINEE)).thenReturn(trainee);
 
         // Act
-        var body = mvc.perform(get("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
+        var body = mvc.perform(get("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn().getResponse().getContentAsString();
@@ -73,7 +70,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
         when(facade.updateTrainee(any(), any(Trainee.class))).thenAnswer(call -> call.getArgument(1));
 
         // Act
-        var body = mvc.perform(put("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+        var body = mvc.perform(put("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"Jane","lastName":"Brown","isActive":false}
@@ -91,7 +88,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
     @Test
     void updateTraineeRejectsMissingActivity() throws Exception {
         // Arrange
-        var request = put("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+        var request = put("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"firstName":"Jane","lastName":"Brown"}
                         """);
@@ -107,7 +104,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
     @Test
     void deleteTraineeDelegatesToFacade() throws Exception {
         // Arrange
-        var request = delete("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE));
+        var request = delete("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE));
 
         // Act
         var result = mvc.perform(request);
@@ -120,7 +117,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
     @Test
     void toggleTraineeStatusDelegatesToFacade() throws Exception {
         // Arrange
-        var request = patch("/trainees/{u}/status", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+        var request = patch("/trainees/{u}/status", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"isActive":true}
                         """);
@@ -140,7 +137,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
 
         // Act
         var body = mvc.perform(get("/trainees/{u}/available-trainers", TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
@@ -160,7 +157,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
 
         // Act
         var body = mvc.perform(put("/trainees/{u}/trainers", TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"trainers":[{"username":"John.Brown"}]}
@@ -186,7 +183,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
 
         // Act
         var body = mvc.perform(get("/trainees/{u}/trainings", TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                         .param("fromDate", "2026-04-01").param("toDate", "2026-04-30")
                         .param("trainerName", TRAINER).param("trainingTypeName", "CARDIO"))
                 .andExpect(status().isOk())
@@ -202,7 +199,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
     @Test
     void anotherAccountIsForbidden() throws Exception {
         // Arrange
-        var request = get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINEE));
+        var request = get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE));
 
         // Act
         var result = mvc.perform(request);
@@ -214,13 +211,10 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
     }
 
     @Test
-    void invalidCredentialsForAnotherAccountStillReturnTheBasicChallenge() throws Exception {
-        when(authenticationService.authenticate(TRAINEE, PASSWORD))
-                .thenThrow(new AuthenticationException("Invalid credentials"));
-
-        mvc.perform(get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
+    void invalidTokenForAnotherAccountReturnsTheBearerChallenge() throws Exception {
+        mvc.perform(get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BASIC_CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BEARER_CHALLENGE + ", error=\"invalid_token\""));
 
         verifyNoInteractions(facade);
     }
@@ -244,7 +238,4 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
         return trainer;
     }
 
-    private static String basic(String username) {
-        return "Basic " + Base64.getEncoder().encodeToString((username + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
-    }
 }

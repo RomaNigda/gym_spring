@@ -331,7 +331,7 @@ class FlywayMigrationTest {
             var response = client.send(request, HttpResponse.BodyHandlers.discarding());
 
             assertEquals(401, response.statusCode());
-            assertEquals(SecurityErrorHandler.BASIC_CHALLENGE,
+            assertEquals(SecurityErrorHandler.BEARER_CHALLENGE,
                     response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElseThrow());
             assertTrue(response.headers().firstValue(RestRequestLoggingFilter.TRANSACTION_HEADER).isPresent());
             assertEquals(DEFAULT_TYPES, trainingTypeNames());
@@ -355,7 +355,7 @@ class FlywayMigrationTest {
             var credentials = new ObjectMapper().readTree(registered.body());
             String username = credentials.path("username").asText();
             String generatedPassword = credentials.path("password").asText();
-            String authorization = "Basic " + HttpHeaders.encodeBasicAuth(username, generatedPassword, StandardCharsets.UTF_8);
+            String authorization = "Bearer " + credentials.path("accessToken").asText();
             var ownProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/" + username))
                     .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.ofString());
             var otherProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/Other.User"))
@@ -364,6 +364,10 @@ class FlywayMigrationTest {
                     .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
             var swagger = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v3/api-docs")).build(),
                     HttpResponse.BodyHandlers.discarding());
+            var basicRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/training-types"))
+                    .header(HttpHeaders.AUTHORIZATION, "Basic " + HttpHeaders.encodeBasicAuth(username, generatedPassword, StandardCharsets.UTF_8))
+                    .build();
+            var rejectedBasic = client.send(basicRequest, HttpResponse.BodyHandlers.discarding());
             var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
             UserDao userDao = context.getBean(UserDao.class);
             String initialHash = transaction.execute(status -> userDao.findPasswordHashByUsername(username).orElseThrow());
@@ -375,18 +379,26 @@ class FlywayMigrationTest {
                     .header(HttpHeaders.AUTHORIZATION, authorization).header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
             var oldLogin = client.send(loginRequest(baseUrl, username, generatedPassword), HttpResponse.BodyHandlers.discarding());
-            var newLogin = client.send(loginRequest(baseUrl, username, newPassword), HttpResponse.BodyHandlers.discarding());
+            var newLogin = client.send(loginRequest(baseUrl, username, newPassword), HttpResponse.BodyHandlers.ofString());
+            String newAuthorization = "Bearer " + new ObjectMapper().readTree(newLogin.body()).path("accessToken").asText();
+            var oldTokenResponse = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/training-types"))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
+            var newTokenResponse = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/training-types"))
+                    .header(HttpHeaders.AUTHORIZATION, newAuthorization).build(), HttpResponse.BodyHandlers.discarding());
             String newHash = transaction.execute(status -> userDao.findPasswordHashByUsername(username).orElseThrow());
 
             // Assert
             assertEquals(201, registered.statusCode());
             assertEquals("Jane.Smith", username);
             assertEquals(10, generatedPassword.length());
+            assertEquals("Bearer", credentials.path("tokenType").asText());
+            assertEquals(1800, credentials.path("expiresIn").asLong());
             assertEquals(200, ownProfile.statusCode());
             assertEquals("Jane", new ObjectMapper().readTree(ownProfile.body()).path("firstName").asText());
             assertEquals(403, otherProfile.statusCode());
             assertEquals(403, wrongRole.statusCode());
             assertEquals(200, swagger.statusCode());
+            assertEquals(401, rejectedBasic.statusCode());
             assertNotEquals(generatedPassword, initialHash);
             assertTrue(passwordEncoder.matches(generatedPassword, initialHash));
             assertEquals(200, passwordChanged.statusCode());
@@ -394,6 +406,8 @@ class FlywayMigrationTest {
             assertTrue(passwordEncoder.matches(newPassword, newHash));
             assertEquals(401, oldLogin.statusCode());
             assertEquals(200, newLogin.statusCode());
+            assertEquals(401, oldTokenResponse.statusCode());
+            assertEquals(200, newTokenResponse.statusCode());
         }
     }
 
@@ -416,7 +430,7 @@ class FlywayMigrationTest {
             var firstFailure = client.send(wrongLogin, HttpResponse.BodyHandlers.discarding());
             var secondFailure = client.send(wrongLogin, HttpResponse.BodyHandlers.discarding());
             User afterTwoFailures = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
-            var successfulLogin = client.send(correctLogin, HttpResponse.BodyHandlers.discarding());
+            var successfulLogin = client.send(correctLogin, HttpResponse.BodyHandlers.ofString());
             User afterSuccess = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
 
             Instant beforeConcurrentFailures = Instant.now();
@@ -429,10 +443,10 @@ class FlywayMigrationTest {
             Instant lockedUntil = lockedAccount.getLockedUntil();
 
             var rejectedLogin = client.send(correctLogin, HttpResponse.BodyHandlers.discarding());
-            String authorization = "Basic " + HttpHeaders.encodeBasicAuth(username, password, StandardCharsets.UTF_8);
+            String authorization = "Bearer " + new ObjectMapper().readTree(successfulLogin.body()).path("accessToken").asText();
             var protectedRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/training-types"))
                     .header(HttpHeaders.AUTHORIZATION, authorization).build();
-            var rejectedBasic = client.send(protectedRequest, HttpResponse.BodyHandlers.discarding());
+            var existingTokenResponse = client.send(protectedRequest, HttpResponse.BodyHandlers.discarding());
             var otherLogin = client.send(loginRequest(baseUrl, otherRegistration.profile().getUsername(),
                     otherRegistration.generatedPassword()), HttpResponse.BodyHandlers.discarding());
             User stillLocked = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
@@ -456,7 +470,7 @@ class FlywayMigrationTest {
             assertTrue(lockedUntil.isAfter(beforeConcurrentFailures.plusSeconds(300)));
             assertTrue(lockedUntil.isBefore(Instant.now().plusSeconds(300)));
             assertEquals(401, rejectedLogin.statusCode());
-            assertEquals(401, rejectedBasic.statusCode());
+            assertEquals(200, existingTokenResponse.statusCode());
             assertEquals(200, otherLogin.statusCode());
             assertEquals(3, stillLocked.getFailedLoginAttempts());
             assertEquals(lockedUntil, stillLocked.getLockedUntil());
@@ -474,7 +488,7 @@ class FlywayMigrationTest {
         var registration = firstContext.getBean(GymFacade.class)
                 .createTrainee(new Trainee("Jane", "Smith", true, null, null));
         firstContext.close();
-        execute("ALTER TABLE users DROP COLUMN failed_login_attempts, DROP COLUMN locked_until");
+        execute("ALTER TABLE users DROP COLUMN failed_login_attempts, DROP COLUMN locked_until, DROP COLUMN password_version");
         var secondContext = newApplicationContext();
 
         // Act
@@ -485,6 +499,42 @@ class FlywayMigrationTest {
         // Assert
         assertEquals(0, existing.getFailedLoginAttempts());
         assertNull(existing.getLockedUntil());
+        assertEquals(0, existing.getPasswordVersion());
+    }
+
+    @Test
+    void rejectsTokensAfterAccountDeletionEvenWhenTheUsernameIsReused() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            // Arrange
+            String baseUrl = "http://127.0.0.1:" + context.getWebServer().getPort();
+            HttpRequest registration = HttpRequest.newBuilder(URI.create(baseUrl + "/trainees"))
+                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""
+                            {"firstName":"Jane","lastName":"Smith"}
+                            """))
+                    .build();
+            var original = new ObjectMapper().readTree(client.send(registration, HttpResponse.BodyHandlers.ofString()).body());
+            String oldAuthorization = "Bearer " + original.path("accessToken").asText();
+            URI profileUri = URI.create(baseUrl + "/trainees/" + original.path("username").asText());
+
+            // Act
+            var deleted = client.send(HttpRequest.newBuilder(profileUri).header(HttpHeaders.AUTHORIZATION, oldAuthorization)
+                    .DELETE().build(), HttpResponse.BodyHandlers.discarding());
+            var replacement = client.send(registration, HttpResponse.BodyHandlers.ofString());
+            var replacementCredentials = new ObjectMapper().readTree(replacement.body());
+            var oldTokenResponse = client.send(HttpRequest.newBuilder(profileUri)
+                    .header(HttpHeaders.AUTHORIZATION, oldAuthorization).build(), HttpResponse.BodyHandlers.discarding());
+            var newTokenResponse = client.send(HttpRequest.newBuilder(profileUri)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + replacementCredentials.path("accessToken").asText())
+                    .build(), HttpResponse.BodyHandlers.discarding());
+
+            // Assert
+            assertEquals(200, deleted.statusCode());
+            assertEquals(201, replacement.statusCode());
+            assertEquals(original.path("username").asText(), replacementCredentials.path("username").asText());
+            assertEquals(401, oldTokenResponse.statusCode());
+            assertEquals(200, newTokenResponse.statusCode());
+        }
     }
 
     @Test

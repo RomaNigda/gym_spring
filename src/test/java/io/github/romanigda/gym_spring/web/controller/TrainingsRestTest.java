@@ -57,7 +57,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
         when(facade.updateTraineeTrainers(TRAINEE, List.of(TRAINER))).thenReturn(trainee);
 
         var response = mvc.perform(put(ASSIGNED_TRAINERS_PATH, TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE)).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"trainers":[{"username":"Anna.Coach"}]}
                                 """))
@@ -75,7 +75,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
                 .thenReturn(new Trainee("Oleh", "Client", true, null, null));
 
         var response = mvc.perform(put(ASSIGNED_TRAINERS_PATH, TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE)).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"trainers":[]}
                                 """))
@@ -88,7 +88,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
     void rejectsMissingTrainerListOrInvalidEntriesBeforeCallingTheFacade() throws Exception {
         for (String body : List.of("{}", "{\"trainers\":[{}]}", "{\"trainers\":[null]}")) {
             mvc.perform(put(ASSIGNED_TRAINERS_PATH, TRAINEE)
-                            .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+                            .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());
         }
@@ -101,7 +101,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
         when(facade.selectTraineeTrainings(TRAINEE, criteria)).thenReturn(List.of(training()));
 
         var response = mvc.perform(get(TRAINEE_TRAININGS_PATH, TRAINEE)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                         .param("fromDate", "2026-04-14").param("toDate", "2026-04-15")
                         .param("trainerName", "Anna").param("trainingTypeName", "CARDIO"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -118,7 +118,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
         when(facade.selectTrainerTrainings(TRAINER, criteria)).thenReturn(List.of(training()));
 
         var response = mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .param("toDate", "2026-04-15").param("traineeName", "Oleh"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
@@ -130,7 +130,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
 
     @Test
     void addsTrainingThroughTheFacadeUsingTrainerCredentials() throws Exception {
-        var response = mvc.perform(post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+        var response = mvc.perform(post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON))
                 .andExpect(status().isOk()).andReturn().getResponse();
 
@@ -139,21 +139,21 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
     }
 
     @Test
-    void rejectsMissingBasicCredentials() throws Exception {
+    void rejectsMissingBearerToken() throws Exception {
         mvc.perform(get(TRAINEE_TRAININGS_PATH, TRAINEE)).andExpect(status().isUnauthorized());
         mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER)).andExpect(status().isUnauthorized());
         mvc.perform(post(TRAININGS_PATH).contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BASIC_CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BEARER_CHALLENGE));
         verifyNoInteractions(facade);
     }
 
     @Test
     void rejectsAuthenticatedUsersWithTheWrongRole() throws Exception {
         // Arrange
-        var trainerProfile = get("/trainers/{username}", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE));
-        var traineeProfile = get("/trainees/{username}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINER));
-        var addTraining = post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+        var trainerProfile = get("/trainers/{username}", TRAINER).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE));
+        var traineeProfile = get("/trainees/{username}", TRAINEE).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER));
+        var addTraining = post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, bearer(TRAINEE))
                 .contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON);
 
         // Act
@@ -170,10 +170,10 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
 
     @Test
     void rejectsInvalidDatesAndDurationsBeforeCallingTheFacade() throws Exception {
-        mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+        mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .param("fromDate", "not-a-date"))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+        mvc.perform(post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON.replace("30", "0")))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(facade);
@@ -190,7 +190,4 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
         return trainer;
     }
 
-    private static String basic(String username) {
-        return "Basic " + HttpHeaders.encodeBasicAuth(username, PASSWORD, null);
-    }
 }

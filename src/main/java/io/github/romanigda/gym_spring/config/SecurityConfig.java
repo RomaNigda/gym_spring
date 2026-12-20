@@ -1,6 +1,7 @@
 package io.github.romanigda.gym_spring.config;
 
 import io.github.romanigda.gym_spring.security.GymAuthenticationProvider;
+import io.github.romanigda.gym_spring.security.JwtTokenService;
 import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -19,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.time.Clock;
@@ -44,30 +46,35 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public SecurityFilterChain loginFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain publicFilterChain(HttpSecurity http) throws Exception {
+        var paths = PathPatternRequestMatcher.withDefaults();
         return statelessApi(http)
-                .securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/auth/login"))
+                .securityMatcher(new OrRequestMatcher(
+                        paths.matcher(HttpMethod.POST, "/auth/login"),
+                        paths.matcher(HttpMethod.POST, "/trainees"),
+                        paths.matcher(HttpMethod.POST, "/trainers"),
+                        paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"), paths.matcher("/v3/api-docs/**"),
+                        paths.matcher("/actuator"), paths.matcher("/actuator/health/**"), paths.matcher("/actuator/prometheus")))
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .build();
     }
 
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager authenticationManager,
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService jwtTokenService,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
         SecurityErrorHandler errorHandler = new SecurityErrorHandler(exceptionResolver);
         return statelessApi(http)
-                .authenticationManager(authenticationManager)
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/trainees", "/trainers").permitAll()
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator", "/actuator/health/**", "/actuator/prometheus").permitAll()
                         .requestMatchers("/trainees/**").hasRole("TRAINEE")
                         .requestMatchers("/trainers/**").hasRole("TRAINER")
                         .requestMatchers(HttpMethod.POST, "/trainings").hasRole("TRAINER")
                         .anyRequest().authenticated())
-                .httpBasic(basic -> basic.authenticationEntryPoint(errorHandler))
+                .oauth2ResourceServer(resourceServer -> resourceServer
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtTokenService::authenticate))
+                        .authenticationEntryPoint(errorHandler)
+                        .accessDeniedHandler(errorHandler))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(errorHandler).accessDeniedHandler(errorHandler))
                 .build();
     }

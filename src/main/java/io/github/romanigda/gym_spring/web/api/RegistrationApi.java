@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 public interface RegistrationApi {
     @Operation(summary = "Register a trainee", responses = {
-            @ApiResponse(responseCode = "201", description = "Generated account credentials",
+            @ApiResponse(responseCode = "201", description = "Generated account credentials and JWT access token",
                     content = @Content(schema = @Schema(implementation = RegisteredCredentials.class))),
             @ApiResponse(responseCode = "400", description = "Invalid registration data"),
             @ApiResponse(responseCode = "409", description = "Account creation conflict")
@@ -21,7 +21,7 @@ public interface RegistrationApi {
     ResponseEntity<RegisteredCredentials> registerTrainee(@Valid @RequestBody TraineeRegistrationRequest request);
 
     @Operation(summary = "Register a trainer", responses = {
-            @ApiResponse(responseCode = "201", description = "Generated account credentials",
+            @ApiResponse(responseCode = "201", description = "Generated account credentials and JWT access token",
                     content = @Content(schema = @Schema(implementation = RegisteredCredentials.class))),
             @ApiResponse(responseCode = "400", description = "Invalid registration data"),
             @ApiResponse(responseCode = "404", description = "Unknown training type"),

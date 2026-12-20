@@ -147,23 +147,23 @@ scrape_configs:
 
 | Method and path | Request | Success |
 |---|---|---|
-| `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username` and `password` |
-| `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
-| `POST /auth/login` | JSON `username`, `password` | `200` with an empty body |
-| `PUT /users/password` | Owner HTTP Basic and JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
-| `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
-| `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
-| `DELETE /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with an empty body |
-| `GET /trainers/{username}` | HTTP Basic for the trainer who owns the profile | `200` with the profile, specialization, and assigned trainees |
-| `PUT /trainers/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive` | `200` with the updated profile, `username`, specialization, and assigned trainees |
-| `GET /trainees/{username}/available-trainers` | HTTP Basic for the trainee who owns the profile | `200` with active trainers who are not assigned to the trainee |
-| `PUT /trainees/{username}/trainers` | HTTP Basic and JSON `{"trainers":[{"username":"Jane.Smith"}]}` | `200` with the updated trainer list. An empty list clears the assignments. |
-| `GET /trainees/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `trainerName`, `trainingTypeName` | `200` with matching trainings and their trainer names |
-| `GET /trainers/{username}/trainings` | HTTP Basic and optional `fromDate`, `toDate`, `traineeName` | `200` with matching trainings and their trainee names |
-| `POST /trainings` | Trainer HTTP Basic and JSON `traineeUsername`, `trainerUsername`, `trainingName`, `trainingDate`, `trainingDuration` | `200` with an empty body |
-| `PATCH /trainees/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
-| `PATCH /trainers/{username}/status` | Owner HTTP Basic and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
-| `GET /training-types` | HTTP Basic | `200` with a list of `id` and `trainingTypeName` |
+| `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username`, `password` and JWT access token |
+| `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username`, `password` and JWT access token |
+| `POST /auth/login` | JSON `username`, `password` | `200` with JWT access token |
+| `PUT /users/password` | Owner Bearer JWT and JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
+| `GET /trainees/{username}` | Bearer JWT for the trainee who owns the profile | `200` with the profile and assigned trainers |
+| `PUT /trainees/{username}` | Bearer JWT and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
+| `DELETE /trainees/{username}` | Bearer JWT for the trainee who owns the profile | `200` with an empty body |
+| `GET /trainers/{username}` | Bearer JWT for the trainer who owns the profile | `200` with the profile, specialization, and assigned trainees |
+| `PUT /trainers/{username}` | Bearer JWT and JSON `firstName`, `lastName`, `isActive` | `200` with the updated profile, `username`, specialization, and assigned trainees |
+| `GET /trainees/{username}/available-trainers` | Bearer JWT for the trainee who owns the profile | `200` with active trainers who are not assigned to the trainee |
+| `PUT /trainees/{username}/trainers` | Bearer JWT and JSON `{"trainers":[{"username":"Jane.Smith"}]}` | `200` with the updated trainer list. An empty list clears the assignments. |
+| `GET /trainees/{username}/trainings` | Bearer JWT and optional `fromDate`, `toDate`, `trainerName`, `trainingTypeName` | `200` with matching trainings and their trainer names |
+| `GET /trainers/{username}/trainings` | Bearer JWT and optional `fromDate`, `toDate`, `traineeName` | `200` with matching trainings and their trainee names |
+| `POST /trainings` | Trainer Bearer JWT and JSON `traineeUsername`, `trainerUsername`, `trainingName`, `trainingDate`, `trainingDuration` | `200` with an empty body |
+| `PATCH /trainees/{username}/status` | Owner Bearer JWT and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `PATCH /trainers/{username}/status` | Owner Bearer JWT and JSON `{"isActive":false}` | `200` with an empty body. Each call toggles the current status. |
+| `GET /training-types` | Bearer JWT | `200` with a list of `id` and `trainingTypeName` |
 
 When updating a profile, omitted optional fields are cleared.
 Trainer specialization is read-only in the profile API.
@@ -171,7 +171,9 @@ The status endpoints require a Boolean `isActive` field. The toggle uses the cur
 Deleting a trainee removes their account and related trainings.
 
 Registration, Swagger and the exposed Actuator endpoints are public. Login accepts JSON credentials
-and verifies them through Spring Security. Other business requests use HTTP Basic. Profile operations require the matching
+and verifies them through Spring Security. Registration and login return an `accessToken`,
+`tokenType` (`Bearer`) and `expiresIn` (1800 seconds). Other business requests require
+`Authorization: Bearer <accessToken>`. Profile operations require the matching
 trainee or trainer role and ownership. Password changes also verify the current password
 in the request body. Passwords are stored as salted PBKDF2 hashes. The generated password
 is returned once in the registration response. Use HTTPS outside local development. The response header
@@ -180,12 +182,23 @@ is returned once in the registration response. Use HTTPS outside local developme
 Three consecutive unsuccessful authentication attempts lock an account for five minutes.
 The failed-attempt count and lock expiration are persisted in the `users` table. Locked
 accounts receive HTTP `401`; attempts during the lock do not extend its duration.
-A successful authentication or an expired lock resets the counter.
+A successful login or an expired lock resets the counter. Previously issued JWTs remain
+valid while an account is temporarily blocked. Password changes and account deletion invalidate old tokens.
 
 ```shell
 curl -i -H 'Content-Type: application/json' --data '{"firstName":"Jane","lastName":"Smith"}' http://localhost:8080/trainees
 curl -i -H 'Content-Type: application/json' --data '{"username":"Jane.Smith","password":"<generated password>"}' http://localhost:8080/auth/login
+curl -i -H 'Authorization: Bearer <accessToken>' http://localhost:8080/training-types
 ```
+
+## JWT configuration
+
+JWT access tokens are signed with HS256 and expire after 30 minutes by default. Set
+`JWT_SECRET` to a Base64-encoded random secret of at least 32 bytes, for example generate
+one with `openssl rand -base64 32`. Supply the same secret to instances that share tokens.
+The local profile creates a random signing key on startup when `JWT_SECRET` is unset;
+tokens issued with that key expire on restart. The dev, stg and prod profiles require
+an explicitly configured secret. `JWT_TTL` defaults to `30m`.
 
 ## Architecture
 

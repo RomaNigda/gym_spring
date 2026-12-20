@@ -5,9 +5,12 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.security.GymPrincipal;
+import io.github.romanigda.gym_spring.security.JwtTokenService;
 import io.github.romanigda.gym_spring.web.api.RegistrationApi;
 import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.dto.TraineeRegistrationRequest;
+import io.github.romanigda.gym_spring.web.dto.TokenResponse;
 import io.github.romanigda.gym_spring.web.dto.TrainerRegistrationRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -19,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class RegistrationController implements RegistrationApi {
     private final GymFacade facade;
+    private final JwtTokenService jwtTokenService;
 
-    public RegistrationController(GymFacade facade) {
+    public RegistrationController(GymFacade facade, JwtTokenService jwtTokenService) {
         this.facade = facade;
+        this.jwtTokenService = jwtTokenService;
     }
 
     @PostMapping(path = "/trainees", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -42,7 +47,9 @@ public class RegistrationController implements RegistrationApi {
     }
 
     private ResponseEntity<RegisteredCredentials> created(RegistrationResult<?> registration) {
-        var credentials = new RegisteredCredentials(registration.profile().getUsername(), registration.generatedPassword());
+        var token = TokenResponse.from(jwtTokenService.issue(GymPrincipal.fromUser(registration.profile())));
+        var credentials = new RegisteredCredentials(registration.profile().getUsername(), registration.generatedPassword(),
+                token.accessToken(), token.tokenType(), token.expiresIn());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(credentials);
     }
 }

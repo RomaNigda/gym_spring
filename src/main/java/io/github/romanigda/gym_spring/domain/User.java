@@ -55,6 +55,15 @@ public class User {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    @Column(name = "password_version", nullable = false)
+    @ColumnDefault("0")
+    private long passwordVersion;
+
+    public void changePasswordHash(String hash) {
+        this.password = hash;
+        this.passwordVersion++;
+    }
+
     public User(String firstName, String lastName, Boolean active) {
         this.firstName = firstName;
         this.lastName = lastName;

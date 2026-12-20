@@ -63,7 +63,7 @@ public class TrainerServiceImpl implements TrainerService {
     @Override
     public void changePassword(String username, String newPassword) {
         ServiceValidation.validateNewPassword(newPassword);
-        findExisting(username).setPassword(passwordEncoder.encode(newPassword));
+        findExisting(username).changePasswordHash(passwordEncoder.encode(newPassword));
         log.info("Changed password for trainer {}", username);
     }
 

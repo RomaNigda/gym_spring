@@ -2,6 +2,7 @@ package io.github.romanigda.gym_spring.web.api;
 
 import io.github.romanigda.gym_spring.web.dto.LoginRequest;
 import io.github.romanigda.gym_spring.web.dto.PasswordChangeRequest;
+import io.github.romanigda.gym_spring.web.dto.TokenResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -15,23 +16,23 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 import java.security.Principal;
 
-@SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 public interface AuthenticationApi {
     @Operation(summary = "Log in with username and password",
             responses = {
-                    @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
+                    @ApiResponse(responseCode = "200", description = "JWT access token issued"),
                     @ApiResponse(responseCode = "400", description = "Missing or invalid request data"),
                     @ApiResponse(responseCode = "401", description = "Invalid credentials or temporarily locked account")
             })
-    ResponseEntity<Void> login(@Valid @RequestBody LoginRequest request);
+    ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request);
 
     @Operation(summary = "Change the password",
             description = "Requires authentication and verifies the old password of the authenticated account.",
-            security = @SecurityRequirement(name = "basicAuth"),
+            security = @SecurityRequirement(name = "bearerAuth"),
             responses = {
                     @ApiResponse(responseCode = "200", description = "Password changed", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Invalid request data"),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
                     @ApiResponse(responseCode = "403", description = "Incorrect current credentials or another account")
             })
     ResponseEntity<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request,

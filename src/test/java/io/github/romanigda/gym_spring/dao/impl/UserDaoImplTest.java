@@ -82,6 +82,7 @@ class UserDaoImplTest {
         assertFalse(db.inTransaction(() -> dao.changePasswordIfCurrent(username, "secret", "stale-update")));
 
         assertEquals("new-password", db.inTransaction(() -> dao.findPasswordHashByUsername(username).orElseThrow()));
+        assertEquals(1L, db.inTransaction(() -> dao.findByUsername(username).orElseThrow().getPasswordVersion()));
     }
 
     @Test

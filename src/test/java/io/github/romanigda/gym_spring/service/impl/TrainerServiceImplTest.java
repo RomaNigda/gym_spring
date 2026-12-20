@@ -207,6 +207,7 @@ class TrainerServiceImplTest {
 
         // Assert
         assertEquals("new-password-hash", trainer.getPassword());
+        assertEquals(1, trainer.getPasswordVersion());
     }
 
     @Test

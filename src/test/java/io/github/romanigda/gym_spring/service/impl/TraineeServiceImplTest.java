@@ -144,6 +144,7 @@ class TraineeServiceImplTest {
 
         // Assert
         assertEquals("new-password-hash", trainee.getPassword());
+        assertEquals(1, trainee.getPasswordVersion());
     }
 
     @Test

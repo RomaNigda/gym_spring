@@ -3,10 +3,13 @@ package io.github.romanigda.gym_spring.web.controller;
 import io.github.romanigda.gym_spring.exception.AccessDeniedException;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.facade.GymFacade;
+import io.github.romanigda.gym_spring.security.GymPrincipal;
+import io.github.romanigda.gym_spring.security.JwtTokenService;
 import io.github.romanigda.gym_spring.web.api.AuthenticationApi;
 import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.dto.LoginRequest;
 import io.github.romanigda.gym_spring.web.dto.PasswordChangeRequest;
+import io.github.romanigda.gym_spring.web.dto.TokenResponse;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,19 +26,23 @@ public class AuthenticationController implements AuthenticationApi {
     private final GymFacade facade;
     private final ProfileAccess profileAccess;
     private final AuthenticationManager authenticationManager;
+    private final JwtTokenService jwtTokenService;
 
-    public AuthenticationController(GymFacade facade, ProfileAccess profileAccess, AuthenticationManager authenticationManager) {
+    public AuthenticationController(GymFacade facade, ProfileAccess profileAccess, AuthenticationManager authenticationManager,
+                                    JwtTokenService jwtTokenService) {
         this.facade = facade;
         this.profileAccess = profileAccess;
         this.authenticationManager = authenticationManager;
+        this.jwtTokenService = jwtTokenService;
     }
 
-    @PostMapping(path = "/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/auth/login", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<Void> login(LoginRequest request) {
-        authenticationManager.authenticate(
+    public ResponseEntity<TokenResponse> login(LoginRequest request) {
+        var authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password()));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+        var jwt = jwtTokenService.issue((GymPrincipal) authentication.getPrincipal());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TokenResponse.from(jwt));
     }
 
     @PutMapping(path = "/users/password", consumes = MediaType.APPLICATION_JSON_VALUE)

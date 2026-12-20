@@ -8,7 +8,6 @@ import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
-import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,9 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,7 +65,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn();
 
-        assertCredentials(result);
+        assertCredentials(result, "ROLE_TRAINEE");
     }
 
     @Test
@@ -80,7 +77,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
                 {"firstName":"Oksana","lastName":"Petrenko"}
                 """)).andExpect(status().isCreated()).andReturn();
 
-        assertCredentials(result);
+        assertCredentials(result, "ROLE_TRAINEE");
     }
 
     @Test
@@ -92,7 +89,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
                 {"firstName":"Oksana","lastName":"Petrenko","specialization":3}
                 """)).andExpect(status().isCreated()).andReturn();
 
-        assertCredentials(result);
+        assertCredentials(result, "ROLE_TRAINER");
     }
 
     @Test
@@ -147,7 +144,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
         String transactionId = result.getResponse().getHeader(TRANSACTION_HEADER);
         assertEquals(transactionId, UUID.fromString(transactionId).toString());
         assertEquals(transactionId, serviceTransactionId.get());
-        assertEquals("", result.getResponse().getContentAsString());
+        assertToken(result, "ROLE_TRAINEE");
         assertNull(MDC.get(RestRequestLoggingFilter.TRANSACTION_ID));
         assertNull(result.getRequest().getSession(false));
         mvc.perform(get("/training-types")).andExpect(status().isUnauthorized());
@@ -196,7 +193,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
     }
 
     @Test
-    void loginAuthenticatesTrainerUsingTheBodyEvenWhenABasicHeaderIsPresent() throws Exception {
+    void loginAuthenticatesTrainerUsingTheBodyEvenWhenAnInvalidBearerHeaderIsPresent() throws Exception {
         // Arrange
         authenticateAsTrainer("John.Doe", PASSWORD);
         String body = """
@@ -204,7 +201,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
                 """;
 
         // Act
-        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, "Basic $$$")
+        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
                 .contentType(MediaType.APPLICATION_JSON).content(body));
 
         // Assert
@@ -215,14 +212,14 @@ class RestControllersTest extends SecurityMvcTestSupport {
     }
 
     @Test
-    void loginRejectsIncorrectBodyCredentialsDespiteAValidBasicHeader() throws Exception {
+    void loginRejectsIncorrectBodyCredentialsDespiteAValidBearerHeader() throws Exception {
         // Arrange
         String body = """
                 {"username":"Oksana.Petrenko","password":"incorrect"}
                 """;
 
         // Act
-        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, bearer(USERNAME))
                 .contentType(MediaType.APPLICATION_JSON).content(body));
 
         // Assert
@@ -235,7 +232,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
     @Test
     void loginRequiresPost() throws Exception {
         // Arrange
-        var request = get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD));
+        var request = get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, bearer(USERNAME));
 
         // Act
         var result = mvc.perform(request);
@@ -247,7 +244,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
 
     @Test
     void changesPasswordWithCredentialsInTheRequestBody() throws Exception {
-        MvcResult result = mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+        MvcResult result = mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, bearer(USERNAME))
                         .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","oldPassword":"generated-password","newPassword":"new:password"}
                 """)).andExpect(status().isOk()).andReturn();
@@ -258,7 +255,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
 
     @Test
     void rejectsIncompletePasswordChangeBeforeCallingFacade() throws Exception {
-        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, bearer(USERNAME))
                         .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","newPassword":"new:password"}
                 """)).andExpect(status().isBadRequest());
@@ -271,7 +268,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
         doThrow(new AuthenticationException("Invalid credentials"))
                 .when(facade).changePassword(USERNAME, "wrong", "new:password");
 
-        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, bearer(USERNAME))
                         .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","oldPassword":"wrong","newPassword":"new:password"}
                 """)).andExpect(status().isForbidden())
@@ -279,7 +276,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
     }
 
     @Test
-    void passwordChangeRequiresBasicAuthenticationAndOwnership() throws Exception {
+    void passwordChangeRequiresBearerAuthenticationAndOwnership() throws Exception {
         // Arrange
         String body = """
                 {"username":"Other.User","oldPassword":"generated-password","newPassword":"new:password"}
@@ -288,7 +285,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
         // Act
         var unauthenticated = mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content(body));
         var otherAccount = mvc.perform(put(PASSWORD_PATH)
-                .header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                .header(HttpHeaders.AUTHORIZATION, bearer(USERNAME))
                 .contentType(MediaType.APPLICATION_JSON).content(body));
 
         // Assert
@@ -297,9 +294,21 @@ class RestControllersTest extends SecurityMvcTestSupport {
         verifyNoInteractions(facade);
     }
 
-    private void assertCredentials(MvcResult result) throws Exception {
-        assertEquals(json.valueToTree(new RegisteredCredentials(USERNAME, PASSWORD)),
-                json.readTree(result.getResponse().getContentAsString()));
+    private void assertCredentials(MvcResult result, String role) throws Exception {
+        var response = json.readTree(result.getResponse().getContentAsString());
+        assertEquals(USERNAME, response.path("username").asText());
+        assertEquals(PASSWORD, response.path("password").asText());
+        assertToken(result, role);
+    }
+
+    private void assertToken(MvcResult result, String role) throws Exception {
+        var response = json.readTree(result.getResponse().getContentAsString());
+        assertEquals("Bearer", response.path("tokenType").asText());
+        assertEquals(1800, response.path("expiresIn").asLong());
+        var jwt = jwtDecoder.decode(response.path("accessToken").asText());
+        assertEquals(role, jwt.getClaimAsString("role"));
+        assertFalse(jwt.getClaimAsString("username").isBlank());
+        assertFalse(jwt.getId().isBlank());
     }
 
     private static <T extends User> RegistrationResult<T> registration(T user) {
@@ -307,12 +316,10 @@ class RestControllersTest extends SecurityMvcTestSupport {
     }
 
     private static <T extends User> T withCredentials(T user) {
+        user.setId(1L);
         user.setUsername(USERNAME);
         user.setPassword("stored-password-hash");
         return user;
     }
 
-    private static String basic(String credentials) {
-        return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-    }
 }

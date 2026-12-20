@@ -9,13 +9,13 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public interface TrainingApi {
     @Operation(summary = "Add a training", description = "The training type defaults to the trainer's specialization.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Training added", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Invalid training data"),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid access token"),
                     @ApiResponse(responseCode = "403", description = "Trainer role required"),
                     @ApiResponse(responseCode = "404", description = "Trainer or trainee profile not found")
             })

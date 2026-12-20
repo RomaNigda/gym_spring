@@ -6,8 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,8 +30,7 @@ class TrainingTypeControllerTest extends SecurityMvcTestSupport {
     void trainingTypesAreListed() throws Exception {
         // Arrange
         when(facade.getTrainingTypes()).thenReturn(List.of(new TrainingType(2L, "CARDIO")));
-        String authorization = "Basic " + Base64.getEncoder()
-                .encodeToString((USERNAME + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+        String authorization = bearer(USERNAME);
 
         // Act
         var body = mvc.perform(get("/training-types").header(HttpHeaders.AUTHORIZATION, authorization))

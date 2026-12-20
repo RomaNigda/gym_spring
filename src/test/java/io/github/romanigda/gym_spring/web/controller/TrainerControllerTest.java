@@ -11,9 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.Base64;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,7 +45,7 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
         when(facade.selectTrainer(TRAINER)).thenReturn(trainer);
 
         // Act
-        var body = mvc.perform(get("/trainers/{u}", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINER)))
+        var body = mvc.perform(get("/trainers/{u}", TRAINER).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn().getResponse().getContentAsString();
@@ -68,7 +66,7 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
         });
 
         // Act
-        var body = mvc.perform(put("/trainers/{u}", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+        var body = mvc.perform(put("/trainers/{u}", TRAINER).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"firstName":"John","lastName":"Green","isActive":false}
@@ -84,7 +82,7 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
     @Test
     void toggleTrainerStatusDelegatesToFacade() throws Exception {
         // Arrange
-        var request = patch("/trainers/{u}/status", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+        var request = patch("/trainers/{u}/status", TRAINER).header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"isActive":true}
                         """);
@@ -107,7 +105,7 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
 
         // Act
         var body = mvc.perform(get("/trainers/{u}/trainings", TRAINER)
-                        .header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(TRAINER))
                         .param("fromDate", "2026-04-01").param("toDate", "2026-04-30").param("traineeName", "Jane"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -122,7 +120,7 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
     @Test
     void anotherAccountIsForbidden() throws Exception {
         // Arrange
-        var request = get("/trainers/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINER));
+        var request = get("/trainers/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, bearer(TRAINER));
 
         // Act
         var result = mvc.perform(request);
@@ -151,7 +149,4 @@ class TrainerControllerTest extends SecurityMvcTestSupport {
         return trainer;
     }
 
-    private static String basic(String username) {
-        return "Basic " + Base64.getEncoder().encodeToString((username + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
-    }
 }

@@ -8,11 +8,11 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public interface TrainingTypeApi {
     @Operation(summary = "List training types", responses = {
             @ApiResponse(responseCode = "200", description = "Training types with their IDs"),
-            @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
+            @ApiResponse(responseCode = "401", description = "Missing or invalid access token")
     })
     ResponseEntity<List<TrainingTypeReference>> getTrainingTypes();
 }

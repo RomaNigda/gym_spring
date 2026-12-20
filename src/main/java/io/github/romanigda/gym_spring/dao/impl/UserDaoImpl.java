@@ -47,7 +47,7 @@ public class UserDaoImpl implements UserDao {
         return sessionFactory.getCurrentSession()
                 .createNativeMutationQuery("""
                         update users
-                        set password = :newPasswordHash
+                        set password = :newPasswordHash, password_version = password_version + 1
                         where username = :username and password = :currentPasswordHash
                         """)
                 .setParameter("username", username)
