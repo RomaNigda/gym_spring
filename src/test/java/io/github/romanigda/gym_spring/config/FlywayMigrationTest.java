@@ -363,7 +363,9 @@ class FlywayMigrationTest {
         try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
             // Arrange
             String baseUrl = "http://127.0.0.1:" + context.getWebServer().getPort();
+            String origin = "http://localhost:5173";
             var registration = HttpRequest.newBuilder(URI.create(baseUrl + "/trainees"))
+                    .header(HttpHeaders.ORIGIN, origin)
                     .header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("""
                             {"firstName":"Jane","lastName":"Smith"}
@@ -377,7 +379,13 @@ class FlywayMigrationTest {
             String generatedPassword = credentials.path("password").asText();
             String authorization = "Bearer " + credentials.path("accessToken").asText();
             var ownProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/" + username))
-                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.ofString());
+                    .header(HttpHeaders.ORIGIN, origin).header(HttpHeaders.AUTHORIZATION, authorization)
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            var passwordPreflight = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/users/password"))
+                    .header(HttpHeaders.ORIGIN, origin)
+                    .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+                    .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization, content-type")
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
             var otherProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/Other.User"))
                     .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
             var wrongRole = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainers/" + username))
@@ -409,11 +417,15 @@ class FlywayMigrationTest {
 
             // Assert
             assertEquals(201, registered.statusCode());
+            assertEquals(origin, registered.headers().firstValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN).orElseThrow());
             assertEquals("Jane.Smith", username);
             assertEquals(10, generatedPassword.length());
             assertEquals("Bearer", credentials.path("tokenType").asText());
             assertEquals(1800, credentials.path("expiresIn").asLong());
             assertEquals(200, ownProfile.statusCode());
+            assertEquals(origin, ownProfile.headers().firstValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN).orElseThrow());
+            assertEquals(200, passwordPreflight.statusCode());
+            assertEquals(origin, passwordPreflight.headers().firstValue(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN).orElseThrow());
             assertEquals("Jane", new ObjectMapper().readTree(ownProfile.body()).path("firstName").asText());
             assertEquals(403, otherProfile.statusCode());
             assertEquals(403, wrongRole.statusCode());
@@ -785,6 +797,7 @@ class FlywayMigrationTest {
                 "gym.datasource.username", username,
                 "gym.datasource.password", password,
                 "gym.security.jwt.secret", Base64.getEncoder().encodeToString(new byte[32]),
+                "gym.security.cors.allowed-origins", "http://localhost:5173",
                 "db.pool.max-size", "2",
                 "hibernate.show_sql", "false",
                 "hibernate.format_sql", "false"));

@@ -3,12 +3,15 @@ package io.github.romanigda.gym_spring.config;
 import io.github.romanigda.gym_spring.security.GymAuthenticationProvider;
 import io.github.romanigda.gym_spring.security.JwtTokenService;
 import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
+import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -27,9 +30,15 @@ import org.springframework.security.web.authentication.logout.SecurityContextLog
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.util.StringUtils;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.time.Clock;
+import java.util.Arrays;
+import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -65,11 +74,32 @@ public class SecurityConfig {
     }
 
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    public UrlBasedCorsConfigurationSource corsConfigurationSource(
+            @Value("${gym.security.cors.allowed-origins:}") String allowedOrigins) {
+        var configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList());
+        configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
+        configuration.setExposedHeaders(List.of(RestRequestLoggingFilter.TRANSACTION_HEADER, HttpHeaders.WWW_AUTHENTICATE));
+        configuration.setAllowCredentials(false);
+        configuration.setMaxAge(3600L);
+
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
+    @Bean
     @Order(1)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    public SecurityFilterChain publicFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain publicFilterChain(HttpSecurity http, UrlBasedCorsConfigurationSource corsConfigurationSource) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
-        return statelessApi(http)
+        return statelessApi(http, corsConfigurationSource)
                 .securityMatcher(new OrRequestMatcher(
                         paths.matcher(HttpMethod.POST, "/auth/login"),
                         paths.matcher(HttpMethod.POST, "/trainees"),
@@ -83,9 +113,10 @@ public class SecurityConfig {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenService jwtTokenService,
+            UrlBasedCorsConfigurationSource corsConfigurationSource,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
         SecurityErrorHandler errorHandler = new SecurityErrorHandler(exceptionResolver);
-        return statelessApi(http)
+        return statelessApi(http, corsConfigurationSource)
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
@@ -101,8 +132,9 @@ public class SecurityConfig {
                 .build();
     }
 
-    private HttpSecurity statelessApi(HttpSecurity http) throws Exception {
+    private HttpSecurity statelessApi(HttpSecurity http, CorsConfigurationSource corsConfigurationSource) throws Exception {
         return http
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 // The REST logout endpoint invokes jwtLogoutHandler after bearer authentication.

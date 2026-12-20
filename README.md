@@ -207,6 +207,19 @@ The local profile creates a random signing key on startup when `JWT_SECRET` is u
 tokens issued with that key expire on restart. The dev, stg and prod profiles require
 an explicitly configured secret. `JWT_TTL` defaults to `30m`.
 
+## CORS configuration
+
+Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of frontend origins (scheme,
+host and port). For example `CORS_ALLOWED_ORIGINS=https://gym.example.com`.
+The local profile allows `http://localhost:3000`, `http://localhost:5173`,
+`http://127.0.0.1:3000` and `http://127.0.0.1:5173` by default. Other profiles require
+explicit origins for cross-origin browser requests.
+
+Spring Security handles CORS preflight requests before JWT authentication. The policy
+allows GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS and the request headers
+`Authorization`, `Content-Type` and `Accept`. Browser clients can read the response
+headers `X-Transaction-Id` and `WWW-Authenticate`. Cookie-based credentials are disabled.
+
 ## Architecture
 
 ```
