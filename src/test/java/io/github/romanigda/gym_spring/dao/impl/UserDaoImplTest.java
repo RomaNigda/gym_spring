@@ -61,6 +61,20 @@ class UserDaoImplTest {
     }
 
     @Test
+    void findsAndLocksUserForAuthenticationUpdates() {
+        // Arrange
+        String username = "john.doe";
+
+        // Act
+        db.inTransaction(() -> dao.findByUsernameForUpdate(username).orElseThrow().setFailedLoginAttempts(2));
+        User reloaded = db.inTransaction(() -> dao.findByUsername(username).orElseThrow());
+
+        // Assert
+        assertEquals(2, reloaded.getFailedLoginAttempts());
+        assertInstanceOf(io.github.romanigda.gym_spring.domain.Trainee.class, reloaded);
+    }
+
+    @Test
     void changePasswordOnlyWhenTheCurrentPasswordMatches() {
         String username = "john.doe";
 

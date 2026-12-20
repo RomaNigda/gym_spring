@@ -4,7 +4,7 @@ import io.github.romanigda.gym_spring.domain.User;
 
 public interface AuthenticationService {
     /**
-     * Checks that a user with the given username exists and the password matches.
+     * Checks that the account is unlocked, the username exists and the password matches.
      *
      * @throws io.github.romanigda.gym_spring.exception.AuthenticationException if credentials are invalid
      */

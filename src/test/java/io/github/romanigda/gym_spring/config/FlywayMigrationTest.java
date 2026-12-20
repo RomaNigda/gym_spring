@@ -9,6 +9,7 @@ import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
+import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
@@ -52,16 +53,20 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -390,6 +395,96 @@ class FlywayMigrationTest {
             assertEquals(401, oldLogin.statusCode());
             assertEquals(200, newLogin.statusCode());
         }
+    }
+
+    @Test
+    void persistsLoginProtectionStateAndSerializesConcurrentFailures() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            // Arrange
+            var facade = context.getBean(GymFacade.class);
+            var registration = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
+            var otherRegistration = facade.createTrainer(new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
+            String username = registration.profile().getUsername();
+            String password = registration.generatedPassword();
+            String baseUrl = "http://127.0.0.1:" + context.getWebServer().getPort();
+            HttpRequest wrongLogin = loginRequest(baseUrl, username, "incorrect");
+            HttpRequest correctLogin = loginRequest(baseUrl, username, password);
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            UserDao userDao = context.getBean(UserDao.class);
+
+            // Act
+            var firstFailure = client.send(wrongLogin, HttpResponse.BodyHandlers.discarding());
+            var secondFailure = client.send(wrongLogin, HttpResponse.BodyHandlers.discarding());
+            User afterTwoFailures = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
+            var successfulLogin = client.send(correctLogin, HttpResponse.BodyHandlers.discarding());
+            User afterSuccess = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
+
+            Instant beforeConcurrentFailures = Instant.now();
+            var concurrentFailures = List.of(
+                    client.sendAsync(wrongLogin, HttpResponse.BodyHandlers.discarding()),
+                    client.sendAsync(wrongLogin, HttpResponse.BodyHandlers.discarding()),
+                    client.sendAsync(wrongLogin, HttpResponse.BodyHandlers.discarding()));
+            CompletableFuture.allOf(concurrentFailures.toArray(CompletableFuture[]::new)).get(20, TimeUnit.SECONDS);
+            User lockedAccount = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
+            Instant lockedUntil = lockedAccount.getLockedUntil();
+
+            var rejectedLogin = client.send(correctLogin, HttpResponse.BodyHandlers.discarding());
+            String authorization = "Basic " + HttpHeaders.encodeBasicAuth(username, password, StandardCharsets.UTF_8);
+            var protectedRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/training-types"))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build();
+            var rejectedBasic = client.send(protectedRequest, HttpResponse.BodyHandlers.discarding());
+            var otherLogin = client.send(loginRequest(baseUrl, otherRegistration.profile().getUsername(),
+                    otherRegistration.generatedPassword()), HttpResponse.BodyHandlers.discarding());
+            User stillLocked = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
+
+            transaction.executeWithoutResult(status -> userDao.findByUsername(username).orElseThrow()
+                    .setLockedUntil(Instant.now().minusSeconds(1)));
+            var afterExpiryLogin = client.send(correctLogin, HttpResponse.BodyHandlers.discarding());
+            User unlockedAccount = transaction.execute(status -> userDao.findByUsername(username).orElseThrow());
+
+            // Assert
+            assertEquals(401, firstFailure.statusCode());
+            assertEquals(401, secondFailure.statusCode());
+            assertEquals(2, afterTwoFailures.getFailedLoginAttempts());
+            assertNull(afterTwoFailures.getLockedUntil());
+            assertEquals(200, successfulLogin.statusCode());
+            assertEquals(0, afterSuccess.getFailedLoginAttempts());
+            for (var failure : concurrentFailures) {
+                assertEquals(401, failure.join().statusCode());
+            }
+            assertEquals(3, lockedAccount.getFailedLoginAttempts());
+            assertTrue(lockedUntil.isAfter(beforeConcurrentFailures.plusSeconds(300)));
+            assertTrue(lockedUntil.isBefore(Instant.now().plusSeconds(300)));
+            assertEquals(401, rejectedLogin.statusCode());
+            assertEquals(401, rejectedBasic.statusCode());
+            assertEquals(200, otherLogin.statusCode());
+            assertEquals(3, stillLocked.getFailedLoginAttempts());
+            assertEquals(lockedUntil, stillLocked.getLockedUntil());
+            assertEquals(200, afterExpiryLogin.statusCode());
+            assertEquals(0, unlockedAccount.getFailedLoginAttempts());
+            assertNull(unlockedAccount.getLockedUntil());
+        }
+    }
+
+    @Test
+    void initializesLoginProtectionForExistingUsersWhenUpdatingTheSchema() throws SQLException {
+        // Arrange
+        var firstContext = newApplicationContext();
+        firstContext.refresh();
+        var registration = firstContext.getBean(GymFacade.class)
+                .createTrainee(new Trainee("Jane", "Smith", true, null, null));
+        firstContext.close();
+        execute("ALTER TABLE users DROP COLUMN failed_login_attempts, DROP COLUMN locked_until");
+        var secondContext = newApplicationContext();
+
+        // Act
+        secondContext.refresh();
+        User existing = secondContext.getBean(AuthenticationService.class)
+                .authenticate(registration.profile().getUsername(), registration.generatedPassword());
+
+        // Assert
+        assertEquals(0, existing.getFailedLoginAttempts());
+        assertNull(existing.getLockedUntil());
     }
 
     @Test

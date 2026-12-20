@@ -21,7 +21,7 @@ public interface AuthenticationApi {
             responses = {
                     @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Missing or invalid request data"),
-                    @ApiResponse(responseCode = "401", description = "Invalid credentials")
+                    @ApiResponse(responseCode = "401", description = "Invalid credentials or temporarily locked account")
             })
     ResponseEntity<Void> login(@Valid @RequestBody LoginRequest request);
 

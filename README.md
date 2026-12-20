@@ -126,7 +126,7 @@ details are hidden by default.
 
 | Exported metric | What it measures |
 |---|---|
-| `gym_authentication_attempts_total` | Credential checks performed by the authentication service, grouped by `result` (`success` or `failure`). |
+| `gym_authentication_attempts_total` | Authentication attempts, including rejected attempts on locked accounts, grouped by `result` (`success` or `failure`). |
 | `gym_profiles_registrations_total` | Committed creations by `role` (`trainee` or `trainer`). |
 | `gym_profiles_activity_toggles_total` | Committed status toggles by `role` and resulting `state` (`active` or `inactive`). |
 | `gym_trainees_deleted_total` | Committed trainee deletions. |
@@ -176,6 +176,11 @@ trainee or trainer role and ownership. Password changes also verify the current 
 in the request body. Passwords are stored as salted PBKDF2 hashes. The generated password
 is returned once in the registration response. Use HTTPS outside local development. The response header
 `X-Transaction-Id` correlates the request and its service logs.
+
+Three consecutive unsuccessful authentication attempts lock an account for five minutes.
+The failed-attempt count and lock expiration are persisted in the `users` table. Locked
+accounts receive HTTP `401`; attempts during the lock do not extend its duration.
+A successful authentication or an expired lock resets the counter.
 
 ```shell
 curl -i -H 'Content-Type: application/json' --data '{"firstName":"Jane","lastName":"Smith"}' http://localhost:8080/trainees

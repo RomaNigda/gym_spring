@@ -4,12 +4,14 @@ import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.metrics.GymMetrics;
+import io.github.romanigda.gym_spring.security.BruteForceProtector;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.util.ServiceValidation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -19,21 +21,29 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     private final UserDao userDao;
     private final GymMetrics metrics;
     private final PasswordEncoder passwordEncoder;
+    private final BruteForceProtector bruteForceProtector;
 
-    public AuthenticationServiceImpl(UserDao userDao, GymMetrics metrics, PasswordEncoder passwordEncoder) {
+    public AuthenticationServiceImpl(UserDao userDao, GymMetrics metrics, PasswordEncoder passwordEncoder,
+                                     BruteForceProtector bruteForceProtector) {
         this.userDao = userDao;
         this.metrics = metrics;
         this.passwordEncoder = passwordEncoder;
+        this.bruteForceProtector = bruteForceProtector;
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, noRollbackFor = AuthenticationException.class)
     public User authenticate(String username, String password) {
         try {
             requireCredentials(username, password);
-            User user = userDao.findByUsername(username.trim())
-                    .filter(account -> matchesPassword(password, account.getPassword()))
+            User user = userDao.findByUsernameForUpdate(username.trim())
                     .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
+            bruteForceProtector.requireUnlocked(user);
+            if (!matchesPassword(password, user.getPassword())) {
+                bruteForceProtector.recordFailure(user);
+                throw new AuthenticationException("Invalid username or password");
+            }
+            bruteForceProtector.resetAttempts(user);
             metrics.recordAuthentication(true);
             log.debug("User authenticated");
             return user;

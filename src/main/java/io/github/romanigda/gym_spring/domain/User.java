@@ -12,7 +12,9 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
+import java.time.Instant;
 import java.util.Objects;
 
 @Entity
@@ -45,6 +47,13 @@ public class User {
 
     @Column(name = "is_active", nullable = false)
     private Boolean active;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    @ColumnDefault("0")
+    private int failedLoginAttempts;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
 
     public User(String firstName, String lastName, Boolean active) {
         this.firstName = firstName;

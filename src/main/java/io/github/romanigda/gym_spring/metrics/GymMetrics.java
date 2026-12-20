@@ -19,7 +19,7 @@ public class GymMetrics {
 
     public GymMetrics(MeterRegistry registry) {
         var authentication = Counter.builder("gym.authentication.attempts")
-                .description("Completed username and password checks")
+                .description("Completed authentication attempts")
                 .withRegistry(registry);
         successfulAuthentication = authentication.withTags("result", "success");
         failedAuthentication = authentication.withTags("result", "failure");

@@ -8,6 +8,8 @@ import java.util.Optional;
 public interface UserDao {
     Optional<User> findByUsername(String username);
 
+    Optional<User> findByUsernameForUpdate(String username);
+
     Optional<String> findPasswordHashByUsername(String username);
 
     boolean changePasswordIfCurrent(String username, String currentPasswordHash, String newPasswordHash);

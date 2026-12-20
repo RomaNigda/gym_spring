@@ -25,6 +25,16 @@ public class UserDaoImpl implements UserDao {
     }
 
     @Override
+    public Optional<User> findByUsernameForUpdate(String username) {
+        var session = sessionFactory.getCurrentSession();
+        // Lock the parent row before loading the joined trainee or trainer profile.
+        return session.createNativeQuery("select id from users where username = :username for update", Long.class)
+                .setParameter("username", username)
+                .uniqueResultOptional()
+                .map(id -> session.find(User.class, id));
+    }
+
+    @Override
     public Optional<String> findPasswordHashByUsername(String username) {
         return sessionFactory.getCurrentSession()
                 .createSelectionQuery("select u.password from User u where u.username = :username", String.class)
