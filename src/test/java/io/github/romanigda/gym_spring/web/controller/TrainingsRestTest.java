@@ -8,7 +8,7 @@ import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
-import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
+import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -144,7 +144,7 @@ class TrainingsRestTest extends SecurityMvcTestSupport {
         mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER)).andExpect(status().isUnauthorized());
         mvc.perform(post(TRAININGS_PATH).contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BASIC_CHALLENGE));
         verifyNoInteractions(facade);
     }
 

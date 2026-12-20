@@ -7,7 +7,7 @@ import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
-import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
+import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -220,7 +220,7 @@ class TraineeControllerTest extends SecurityMvcTestSupport {
 
         mvc.perform(get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, SecurityErrorHandler.BASIC_CHALLENGE));
 
         verifyNoInteractions(facade);
     }

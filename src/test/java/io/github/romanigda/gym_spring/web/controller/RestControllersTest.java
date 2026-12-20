@@ -9,7 +9,6 @@ import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
-import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +20,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -127,55 +128,121 @@ class RestControllersTest extends SecurityMvcTestSupport {
 
     @Test
     void loginAuthenticatesThroughSpringSecurityAndSharesTheTransactionId() throws Exception {
+        // Arrange
         var serviceTransactionId = new AtomicReference<String>();
         when(authenticationService.authenticate(USERNAME, "with:colon")).thenAnswer(invocation -> {
             serviceTransactionId.set(MDC.get(RestRequestLoggingFilter.TRANSACTION_ID));
             return withCredentials(new Trainee());
         });
 
-        MvcResult result = mvc.perform(get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":with:colon")))
+        // Act
+        MvcResult result = mvc.perform(post(LOGIN_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"username":"Oksana.Petrenko","password":"with:colon"}
+                        """))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn();
 
+        // Assert
         String transactionId = result.getResponse().getHeader(TRANSACTION_HEADER);
         assertEquals(transactionId, UUID.fromString(transactionId).toString());
         assertEquals(transactionId, serviceTransactionId.get());
         assertEquals("", result.getResponse().getContentAsString());
         assertNull(MDC.get(RestRequestLoggingFilter.TRANSACTION_ID));
         assertNull(result.getRequest().getSession(false));
-        mvc.perform(get(LOGIN_PATH)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/training-types")).andExpect(status().isUnauthorized());
         verify(authenticationService).authenticate(USERNAME, "with:colon");
+        verifyNoMoreInteractions(authenticationService);
         verifyNoInteractions(facade);
     }
 
     @Test
-    void loginRejectsMissingOrMalformedBasicCredentials() throws Exception {
-        mvc.perform(get(LOGIN_PATH))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
-        for (String authorization : new String[]{"Basic $$$", basic(USERNAME), basic(USERNAME + ":\u0000password")}) {
-            mvc.perform(get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, authorization))
-                    .andExpect(status().isUnauthorized());
+    void loginRejectsMissingOrInvalidRequestData() throws Exception {
+        // Arrange
+        List<String> invalidBodies = List.of("", "{}", "{\"username\":\"Oksana.Petrenko\"}",
+                "{\"password\":\"generated-password\"}", "{\"username\":\" \",\"password\":\" \"}",
+                "{\"username\":\"Oksana:Petrenko\",\"password\":\"generated-password\"}",
+                "{\"username\":\"Oksana.Petrenko\",\"password\":\"\\u0000password\"}", "{invalid json}");
+
+        for (String body : invalidBodies) {
+            // Act
+            var result = mvc.perform(post(LOGIN_PATH).contentType(MediaType.APPLICATION_JSON).content(body));
+
+            // Assert
+            result.andExpect(status().isBadRequest());
         }
-        verifyNoInteractions(facade);
+        verifyNoInteractions(authenticationService, facade);
     }
 
     @Test
     void loginReturnsSafeErrorAndTheTransactionIdWhenAuthenticationFails() throws Exception {
+        // Arrange
         when(authenticationService.authenticate(USERNAME, PASSWORD))
                 .thenThrow(new AuthenticationException(PASSWORD));
 
-        MvcResult result = mvc.perform(get(LOGIN_PATH)
-                        .header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD)))
+        // Act
+        MvcResult result = mvc.perform(post(LOGIN_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"username":"Oksana.Petrenko","password":"generated-password"}
+                        """))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE))
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
                 .andReturn();
 
+        // Assert
         String response = result.getResponse().getContentAsString();
         assertFalse(response.contains(PASSWORD));
         assertEquals(result.getResponse().getHeader(TRANSACTION_HEADER),
                 json.readTree(response).get("transactionId").asText());
+    }
+
+    @Test
+    void loginAuthenticatesTrainerUsingTheBodyEvenWhenABasicHeaderIsPresent() throws Exception {
+        // Arrange
+        authenticateAsTrainer("John.Doe", PASSWORD);
+        String body = """
+                {"username":"John.Doe","password":"generated-password"}
+                """;
+
+        // Act
+        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, "Basic $$$")
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+
+        // Assert
+        result.andExpect(status().isOk());
+        verify(authenticationService).authenticate("John.Doe", PASSWORD);
+        verifyNoMoreInteractions(authenticationService);
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void loginRejectsIncorrectBodyCredentialsDespiteAValidBasicHeader() throws Exception {
+        // Arrange
+        String body = """
+                {"username":"Oksana.Petrenko","password":"incorrect"}
+                """;
+
+        // Act
+        var result = mvc.perform(post(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+
+        // Assert
+        result.andExpect(status().isUnauthorized());
+        verify(authenticationService).authenticate(USERNAME, "incorrect");
+        verifyNoMoreInteractions(authenticationService);
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void loginRequiresPost() throws Exception {
+        // Arrange
+        var request = get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD));
+
+        // Act
+        var result = mvc.perform(request);
+
+        // Assert
+        result.andExpect(status().isMethodNotAllowed());
+        verifyNoInteractions(facade);
     }
 
     @Test

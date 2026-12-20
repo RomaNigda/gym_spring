@@ -1,5 +1,6 @@
 package io.github.romanigda.gym_spring.web.api;
 
+import io.github.romanigda.gym_spring.web.dto.LoginRequest;
 import io.github.romanigda.gym_spring.web.dto.PasswordChangeRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,13 +17,13 @@ import java.security.Principal;
 
 @SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
 public interface AuthenticationApi {
-    @Operation(summary = "Verify credentials",
-            security = @SecurityRequirement(name = "basicAuth"),
+    @Operation(summary = "Log in with username and password",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Valid credentials", content = @Content),
-                    @ApiResponse(responseCode = "401", description = "Missing or invalid credentials")
+                    @ApiResponse(responseCode = "400", description = "Missing or invalid request data"),
+                    @ApiResponse(responseCode = "401", description = "Invalid credentials")
             })
-    ResponseEntity<Void> login();
+    ResponseEntity<Void> login(@Valid @RequestBody LoginRequest request);
 
     @Operation(summary = "Change the password",
             description = "Requires authentication and verifies the old password of the authenticated account.",

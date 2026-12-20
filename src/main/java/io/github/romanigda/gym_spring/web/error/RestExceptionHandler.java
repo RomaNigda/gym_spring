@@ -28,14 +28,11 @@ import java.util.List;
 
 @RestControllerAdvice
 public class RestExceptionHandler extends ResponseEntityExceptionHandler {
-    public static final String BASIC_CHALLENGE = "Basic realm=\"gym\", charset=\"UTF-8\"";
     private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
 
     @ExceptionHandler({AuthenticationException.class, org.springframework.security.core.AuthenticationException.class})
     ResponseEntity<Object> unauthorized(HttpServletRequest request) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE);
-        return error(HttpStatus.UNAUTHORIZED, "Authentication failed", headers, List.of(), request);
+        return error(HttpStatus.UNAUTHORIZED, "Authentication failed", new HttpHeaders(), List.of(), request);
     }
 
     @ExceptionHandler({AccessDeniedException.class, org.springframework.security.access.AccessDeniedException.class})

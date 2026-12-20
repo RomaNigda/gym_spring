@@ -149,7 +149,7 @@ scrape_configs:
 |---|---|---|
 | `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username` and `password` |
 | `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
-| `GET /auth/login` | HTTP Basic credentials in the `Authorization` header | `200` with an empty body |
+| `POST /auth/login` | JSON `username`, `password` | `200` with an empty body |
 | `PUT /users/password` | Owner HTTP Basic and JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
 | `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
 | `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
@@ -170,8 +170,8 @@ Trainer specialization is read-only in the profile API.
 The status endpoints require a Boolean `isActive` field. The toggle uses the current stored status.
 Deleting a trainee removes their account and related trainings.
 
-Registration, Swagger and the exposed Actuator endpoints are public. Spring Security
-authenticates other requests using HTTP Basic. Profile operations require the matching
+Registration, Swagger and the exposed Actuator endpoints are public. Login accepts JSON credentials
+and verifies them through Spring Security. Other business requests use HTTP Basic. Profile operations require the matching
 trainee or trainer role and ownership. Password changes also verify the current password
 in the request body. Passwords are stored as salted PBKDF2 hashes. The generated password
 is returned once in the registration response. Use HTTPS outside local development. The response header
@@ -179,7 +179,7 @@ is returned once in the registration response. Use HTTPS outside local developme
 
 ```shell
 curl -i -H 'Content-Type: application/json' --data '{"firstName":"Jane","lastName":"Smith"}' http://localhost:8080/trainees
-curl -i --user 'Jane.Smith' http://localhost:8080/auth/login
+curl -i -H 'Content-Type: application/json' --data '{"username":"Jane.Smith","password":"<generated password>"}' http://localhost:8080/auth/login
 ```
 
 ## Architecture

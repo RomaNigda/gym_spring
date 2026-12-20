@@ -1,6 +1,7 @@
 package io.github.romanigda.gym_spring.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.romanigda.gym_spring.GymSpringApplication;
 import io.github.romanigda.gym_spring.dao.UserDao;
@@ -17,7 +18,7 @@ import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
-import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
+import io.github.romanigda.gym_spring.security.SecurityErrorHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.validation.ConstraintViolationException;
 import org.flywaydb.core.Flyway;
@@ -325,7 +326,7 @@ class FlywayMigrationTest {
             var response = client.send(request, HttpResponse.BodyHandlers.discarding());
 
             assertEquals(401, response.statusCode());
-            assertEquals(RestExceptionHandler.BASIC_CHALLENGE,
+            assertEquals(SecurityErrorHandler.BASIC_CHALLENGE,
                     response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElseThrow());
             assertTrue(response.headers().firstValue(RestRequestLoggingFilter.TRANSACTION_HEADER).isPresent());
             assertEquals(DEFAULT_TYPES, trainingTypeNames());
@@ -368,11 +369,8 @@ class FlywayMigrationTest {
             var passwordChanged = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/users/password"))
                     .header(HttpHeaders.AUTHORIZATION, authorization).header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
-            String newAuthorization = "Basic " + HttpHeaders.encodeBasicAuth(username, newPassword, StandardCharsets.UTF_8);
-            var oldLogin = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/auth/login"))
-                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
-            var newLogin = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/auth/login"))
-                    .header(HttpHeaders.AUTHORIZATION, newAuthorization).build(), HttpResponse.BodyHandlers.discarding());
+            var oldLogin = client.send(loginRequest(baseUrl, username, generatedPassword), HttpResponse.BodyHandlers.discarding());
+            var newLogin = client.send(loginRequest(baseUrl, username, newPassword), HttpResponse.BodyHandlers.discarding());
             String newHash = transaction.execute(status -> userDao.findPasswordHashByUsername(username).orElseThrow());
 
             // Assert
@@ -482,19 +480,24 @@ class FlywayMigrationTest {
                 status.setRollbackOnly();
             });
 
-            facade.login(trainer.getUsername(), trainerPassword);
-            assertThrows(AuthenticationException.class, () -> facade.login(trainer.getUsername(), "incorrect"));
+            int port = context.getWebServer().getPort();
+            String baseUrl = "http://127.0.0.1:" + port;
+            var successfulLogin = client.send(loginRequest(baseUrl, trainer.getUsername(), trainerPassword),
+                    HttpResponse.BodyHandlers.discarding());
+            var failedLogin = client.send(loginRequest(baseUrl, trainer.getUsername(), "incorrect"),
+                    HttpResponse.BodyHandlers.discarding());
             facade.toggleTrainerActive(trainer.getUsername(), trainerPassword);
             facade.addTraining(trainer.getUsername(), trainerPassword, new NewTraining(
                     trainee.getUsername(), trainer.getUsername(), "Morning run", null, LocalDate.of(2026, 1, 15), 45));
             facade.deleteTrainee(trainee.getUsername(), traineePassword);
 
-            int port = context.getWebServer().getPort();
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/prometheus"))
                     .header(HttpHeaders.ACCEPT, "text/plain; version=0.0.4")
                     .build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
+            assertEquals(200, successfulLogin.statusCode());
+            assertEquals(401, failedLogin.statusCode());
             assertEquals(200, response.statusCode());
             var metrics = response.body().lines().filter(line -> line.startsWith("gym_")).toList();
             assertTrue(metrics.contains("gym_authentication_attempts_total{result=\"success\"} 4.0"), metrics::toString);
@@ -508,6 +511,14 @@ class FlywayMigrationTest {
             assertFalse(response.body().contains(trainer.getUsername()));
             assertFalse(response.body().contains(trainee.getUsername()));
         }
+    }
+
+    private static HttpRequest loginRequest(String baseUrl, String username, String password) throws JsonProcessingException {
+        String body = new ObjectMapper().writeValueAsString(Map.of("username", username, "password", password));
+        return HttpRequest.newBuilder(URI.create(baseUrl + "/auth/login"))
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
     }
 
     private ServletWebServerApplicationContext startWebApplication() {
