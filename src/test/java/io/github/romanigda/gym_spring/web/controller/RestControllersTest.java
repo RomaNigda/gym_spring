@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.User;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
@@ -57,7 +58,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
         LocalDate date = LocalDate.of(2001, 4, 6);
         when(facade.createTrainee(argThat(trainee -> date.equals(trainee.getDateOfBirth())
                 && "Kyiv".equals(trainee.getAddress()))))
-                .thenAnswer(call -> withCredentials(call.getArgument(0)));
+                .thenAnswer(call -> registration(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainees").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko","dateOfBirth":"2001-04-06","address":"Kyiv"}
@@ -72,7 +73,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
     @Test
     void registersTraineeWithoutOptionalFields() throws Exception {
         when(facade.createTrainee(argThat(trainee -> trainee.getDateOfBirth() == null && trainee.getAddress() == null)))
-                .thenAnswer(call -> withCredentials(call.getArgument(0)));
+                .thenAnswer(call -> registration(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainees").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko"}
@@ -84,7 +85,7 @@ class RestControllersTest extends SecurityMvcTestSupport {
     @Test
     void registersTrainerWithTheReferencedTrainingType() throws Exception {
         when(facade.createTrainer(argThat(trainer -> Long.valueOf(3L).equals(trainer.getSpecialization().getId()))))
-                .thenAnswer(call -> withCredentials(call.getArgument(0)));
+                .thenAnswer(call -> registration(call.getArgument(0)));
 
         MvcResult result = mvc.perform(post("/trainers").contentType(MediaType.APPLICATION_JSON).content("""
                 {"firstName":"Oksana","lastName":"Petrenko","specialization":3}
@@ -234,9 +235,13 @@ class RestControllersTest extends SecurityMvcTestSupport {
                 json.readTree(result.getResponse().getContentAsString()));
     }
 
-    private static User withCredentials(User user) {
+    private static <T extends User> RegistrationResult<T> registration(T user) {
+        return new RegistrationResult<>(withCredentials(user), PASSWORD);
+    }
+
+    private static <T extends User> T withCredentials(T user) {
         user.setUsername(USERNAME);
-        user.setPassword(PASSWORD);
+        user.setPassword("stored-password-hash");
         return user;
     }
 

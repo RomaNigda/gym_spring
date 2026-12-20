@@ -5,6 +5,7 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.ValidationException;
@@ -41,14 +42,14 @@ public class GymFacade {
     }
 
 
-    public Trainer createTrainer(Trainer trainer) {
-        Trainer created = trainerService.create(trainer);
+    public RegistrationResult<Trainer> createTrainer(Trainer trainer) {
+        var created = trainerService.create(trainer);
         metrics.recordProfileCreated(ProfileRole.TRAINER);
         return created;
     }
 
-    public Trainee createTrainee(Trainee trainee) {
-        Trainee created = traineeService.create(trainee);
+    public RegistrationResult<Trainee> createTrainee(Trainee trainee) {
+        var created = traineeService.create(trainee);
         metrics.recordProfileCreated(ProfileRole.TRAINEE);
         return created;
     }
@@ -92,13 +93,13 @@ public class GymFacade {
     }
 
     public void changeTraineePassword(String username, String oldPassword, String newPassword) {
-        authenticationService.authenticate(username, oldPassword);
-        traineeService.changePassword(username, newPassword);
+        authenticateTrainee(username, oldPassword);
+        authenticationService.changePassword(username, oldPassword, newPassword);
     }
 
     public void changeTrainerPassword(String username, String oldPassword, String newPassword) {
-        authenticationService.authenticate(username, oldPassword);
-        trainerService.changePassword(username, newPassword);
+        authenticateTrainer(username, oldPassword);
+        authenticationService.changePassword(username, oldPassword, newPassword);
     }
 
     public Trainer updateTrainer(String username, String password, Trainer trainer) {

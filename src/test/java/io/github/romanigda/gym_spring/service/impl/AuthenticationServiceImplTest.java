@@ -7,15 +7,24 @@ import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.metrics.GymMetrics;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,13 +37,16 @@ class AuthenticationServiceImplTest {
     @Mock
     private GymMetrics metrics;
 
+    @Spy
+    private PasswordEncoder passwordEncoder = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+
     @InjectMocks
     private AuthenticationServiceImpl authenticationService;
 
     @Test
     void authenticateSucceedsWhenPasswordMatches() {
         // Arrange
-        User account = user("John.Doe", "secret1234");
+        User account = user("John.Doe", passwordEncoder.encode("secret1234"));
         when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(account));
 
         // Act
@@ -49,7 +61,8 @@ class AuthenticationServiceImplTest {
     @Test
     void authenticateFailsWhenPasswordDoesNotMatch() {
         // Arrange
-        when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(user("John.Doe", "secret1234")));
+        User account = user("John.Doe", passwordEncoder.encode("secret1234"));
+        when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(account));
 
         // Act
         AuthenticationException exception = assertThrows(AuthenticationException.class,
@@ -57,6 +70,19 @@ class AuthenticationServiceImplTest {
 
         // Assert
         assertEquals("Invalid username or password", exception.getMessage());
+        verify(metrics).recordAuthentication(false);
+    }
+
+    @Test
+    void authenticateRejectsPlaintextPasswordsInStorage() {
+        // Arrange
+        when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(user("John.Doe", "secret1234")));
+
+        // Act
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate("John.Doe", "secret1234"));
+
+        // Assert
+        verify(metrics).recordAuthentication(false);
     }
 
     @Test
@@ -89,17 +115,48 @@ class AuthenticationServiceImplTest {
 
     @Test
     void changePasswordReplacesOnlyTheExpectedPassword() {
-        when(userDao.changePasswordIfCurrent("John.Doe", "old-password", "new:password")).thenReturn(true);
+        // Arrange
+        String oldHash = passwordEncoder.encode("old-password");
+        when(userDao.findPasswordHashByUsername("John.Doe")).thenReturn(Optional.of(oldHash));
+        when(userDao.changePasswordIfCurrent(eq("John.Doe"), eq(oldHash), anyString())).thenReturn(true);
+        ArgumentCaptor<String> newHash = ArgumentCaptor.forClass(String.class);
 
+        // Act
         authenticationService.changePassword("John.Doe", "old-password", "new:password");
 
-        verify(userDao).changePasswordIfCurrent("John.Doe", "old-password", "new:password");
+        // Assert
+        verify(userDao).changePasswordIfCurrent(eq("John.Doe"), eq(oldHash), newHash.capture());
+        assertNotEquals("new:password", newHash.getValue());
+        assertTrue(passwordEncoder.matches("new:password", newHash.getValue()));
     }
 
     @Test
-    void changePasswordRejectsAnIncorrectOrStalePassword() {
+    void changePasswordRejectsAnIncorrectPassword() {
+        // Arrange
+        String currentHash = passwordEncoder.encode("actual-password");
+        when(userDao.findPasswordHashByUsername("John.Doe")).thenReturn(Optional.of(currentHash));
+
+        // Act
         assertThrows(AuthenticationException.class,
                 () -> authenticationService.changePassword("John.Doe", "old-password", "new-password"));
+
+        // Assert
+        verify(userDao, never()).changePasswordIfCurrent(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void changePasswordRejectsAConcurrentPasswordChange() {
+        // Arrange
+        String oldHash = passwordEncoder.encode("old-password");
+        when(userDao.findPasswordHashByUsername("John.Doe")).thenReturn(Optional.of(oldHash));
+        when(userDao.changePasswordIfCurrent(eq("John.Doe"), eq(oldHash), anyString())).thenReturn(false);
+
+        // Act
+        assertThrows(AuthenticationException.class,
+                () -> authenticationService.changePassword("John.Doe", "old-password", "new-password"));
+
+        // Assert
+        verify(userDao).changePasswordIfCurrent(eq("John.Doe"), eq(oldHash), anyString());
     }
 
     @Test

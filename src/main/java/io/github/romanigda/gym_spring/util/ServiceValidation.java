@@ -11,6 +11,15 @@ public final class ServiceValidation {
     private ServiceValidation() {
     }
 
+    public static void validateNewPassword(String password) {
+        if (password == null || password.isBlank() || password.length() > 255) {
+            throw new ValidationException("New password must contain between 1 and 255 characters");
+        }
+        if (password.chars().anyMatch(Character::isISOControl)) {
+            throw new ValidationException("New password must not contain control characters");
+        }
+    }
+
     public static void requirePositiveId(Long id, String fieldName) {
         List<String> errors = new ArrayList<>();
         collectPositiveIdError(id, fieldName, errors);

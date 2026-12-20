@@ -3,7 +3,7 @@ package io.github.romanigda.gym_spring.web.controller;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
-import io.github.romanigda.gym_spring.domain.User;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.RegistrationApi;
 import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
@@ -41,8 +41,8 @@ public class RegistrationController implements RegistrationApi {
         return created(facade.createTrainer(trainer));
     }
 
-    private ResponseEntity<RegisteredCredentials> created(User user) {
-        var credentials = new RegisteredCredentials(user.getUsername(), user.getPassword());
+    private ResponseEntity<RegisteredCredentials> created(RegistrationResult<?> registration) {
+        var credentials = new RegisteredCredentials(registration.profile().getUsername(), registration.generatedPassword());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(credentials);
     }
 }

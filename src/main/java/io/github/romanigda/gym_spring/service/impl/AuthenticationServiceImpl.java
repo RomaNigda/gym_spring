@@ -3,11 +3,12 @@ package io.github.romanigda.gym_spring.service.impl;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
-import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.metrics.GymMetrics;
 import io.github.romanigda.gym_spring.service.AuthenticationService;
+import io.github.romanigda.gym_spring.util.ServiceValidation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +18,12 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     private final UserDao userDao;
     private final GymMetrics metrics;
+    private final PasswordEncoder passwordEncoder;
 
-    public AuthenticationServiceImpl(UserDao userDao, GymMetrics metrics) {
+    public AuthenticationServiceImpl(UserDao userDao, GymMetrics metrics, PasswordEncoder passwordEncoder) {
         this.userDao = userDao;
         this.metrics = metrics;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -29,7 +32,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         try {
             requireCredentials(username, password);
             User user = userDao.findByUsername(username.trim())
-                    .filter(account -> account.getPassword().equals(password))
+                    .filter(account -> matchesPassword(password, account.getPassword()))
                     .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
             metrics.recordAuthentication(true);
             log.debug("User authenticated");
@@ -45,14 +48,30 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     @Transactional
     public void changePassword(String username, String oldPassword, String newPassword) {
         requireCredentials(username, oldPassword);
-        if (newPassword == null || newPassword.isBlank() || newPassword.length() > 255) {
-            throw new ValidationException("New password must contain between 1 and 255 characters");
-        }
-        if (!userDao.changePasswordIfCurrent(username.trim(), oldPassword, newPassword)) {
+        ServiceValidation.validateNewPassword(newPassword);
+        String normalizedUsername = username.trim();
+        try {
+            String currentHash = userDao.findPasswordHashByUsername(normalizedUsername)
+                    .filter(hash -> matchesPassword(oldPassword, hash))
+                    .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
+            String newHash = passwordEncoder.encode(newPassword);
+            if (!userDao.changePasswordIfCurrent(normalizedUsername, currentHash, newHash)) {
+                throw new AuthenticationException("Invalid username or password");
+            }
+        } catch (AuthenticationException exception) {
             log.warn("Password change rejected: invalid current credentials");
-            throw new AuthenticationException("Invalid username or password");
+            throw exception;
         }
         log.info("User password changed");
+    }
+
+    private boolean matchesPassword(String password, String hash) {
+        try {
+            return passwordEncoder.matches(password, hash);
+        } catch (IllegalArgumentException exception) {
+            log.warn("Authentication rejected: invalid stored password hash");
+            return false;
+        }
     }
 
     private void requireCredentials(String username, String password) {

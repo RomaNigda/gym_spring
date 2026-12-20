@@ -37,6 +37,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.hibernate5.LocalSessionFactoryBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -124,7 +125,7 @@ class FlywayMigrationTest {
         // Act
         context.refresh();
         Trainer trainer = context.getBean(TrainerService.class)
-                .create(new Trainer("Test", "Trainer", true, new TrainingType(null, "CARDIO")));
+                .create(new Trainer("Test", "Trainer", true, new TrainingType(null, "CARDIO"))).profile();
         MigrateResult secondMigration = context.getBean(Flyway.class).migrate();
 
         // Assert
@@ -181,16 +182,23 @@ class FlywayMigrationTest {
         AuthenticationService authenticationService = context.getBean(AuthenticationService.class);
         GymFacade facade = context.getBean(GymFacade.class);
         UserDao userDao = context.getBean(UserDao.class);
+        PasswordEncoder passwordEncoder = context.getBean(PasswordEncoder.class);
         TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
         TrainingType cardio = new TrainingType(null, "CARDIO");
-        Trainer trainer = trainerService.create(new Trainer("John", "Doe", false, cardio));
-        Trainee trainee = traineeService.create(
+        var trainerRegistration = trainerService.create(new Trainer("John", "Doe", false, cardio));
+        var traineeRegistration = traineeService.create(
                 new Trainee("Jane", "Smith", false, LocalDate.of(1995, 5, 20), "Kyiv"));
-        Trainer duplicateName = trainerService.create(new Trainer("Jane", "Smith", false, cardio));
+        Trainer trainer = trainerRegistration.profile();
+        Trainee trainee = traineeRegistration.profile();
+        String trainerPassword = trainerRegistration.generatedPassword();
+        String traineePassword = traineeRegistration.generatedPassword();
+        Trainer duplicateName = trainerService.create(new Trainer("Jane", "Smith", false, cardio)).profile();
         LocalDate date = LocalDate.of(2026, 1, 15);
 
         // Act
-        authenticationService.authenticate(trainee.getUsername(), trainee.getPassword());
+        authenticationService.authenticate(trainee.getUsername(), traineePassword);
+        String initialTraineeHash = transaction.execute(status -> userDao.findPasswordHashByUsername(trainee.getUsername()).orElseThrow());
+        String initialTrainerHash = transaction.execute(status -> userDao.findPasswordHashByUsername(trainer.getUsername()).orElseThrow());
         List<Boolean> userQueries = transaction.execute(status -> List.of(
                 userDao.existsByUsername(trainee.getUsername()),
                 userDao.existsByUsername(trainer.getUsername()),
@@ -212,14 +220,17 @@ class FlywayMigrationTest {
         Trainer loadedTrainer = trainerService.selectByUsername(trainer.getUsername());
         Trainee changes = new Trainee("Janet", "Smith", false, LocalDate.of(1995, 5, 20), "Lviv");
         changes.setUsername("Other.Trainee");
-        Trainee updated = facade.updateTrainee(trainee.getUsername(), trainee.getPassword(), changes);
-        facade.changeTraineePassword(trainee.getUsername(), trainee.getPassword(), "newPassword1");
+        Trainee updated = facade.updateTrainee(trainee.getUsername(), traineePassword, changes);
+        facade.changeTraineePassword(trainee.getUsername(), traineePassword, "newPassword1");
         authenticationService.authenticate(trainee.getUsername(), "newPassword1");
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(trainee.getUsername(), traineePassword));
+        String updatedTraineeHash = transaction.execute(status -> userDao.findPasswordHashByUsername(trainee.getUsername()).orElseThrow());
         Trainer trainerChanges = new Trainer("Johnny", "Doe", false, new TrainingType(null, "YOGA"));
         trainerChanges.setUsername("Other.Trainer");
-        facade.updateTrainer(trainer.getUsername(), trainer.getPassword(), trainerChanges);
-        facade.changeTrainerPassword(trainer.getUsername(), trainer.getPassword(), "trainerPassword1");
+        facade.updateTrainer(trainer.getUsername(), trainerPassword, trainerChanges);
+        facade.changeTrainerPassword(trainer.getUsername(), trainerPassword, "trainerPassword1");
         authenticationService.authenticate(trainer.getUsername(), "trainerPassword1");
+        assertThrows(AuthenticationException.class, () -> authenticationService.authenticate(trainer.getUsername(), trainerPassword));
         Trainer updatedTrainer = trainerService.selectByUsername(trainer.getUsername());
         boolean activeAgain = traineeService.toggleActive(trainee.getUsername());
         boolean inactive = traineeService.toggleActive(trainee.getUsername());
@@ -229,6 +240,14 @@ class FlywayMigrationTest {
 
         // Assert
         assertEquals("Jane.Smith1", duplicateName.getUsername());
+        assertNotEquals(traineePassword, initialTraineeHash);
+        assertNotEquals(trainerPassword, initialTrainerHash);
+        assertTrue(passwordEncoder.matches(traineePassword, initialTraineeHash));
+        assertTrue(passwordEncoder.matches(trainerPassword, initialTrainerHash));
+        assertNotEquals(initialTraineeHash, updatedTraineeHash);
+        assertNotEquals(initialTrainerHash, updatedTrainer.getPassword());
+        assertTrue(passwordEncoder.matches("newPassword1", updatedTraineeHash));
+        assertTrue(passwordEncoder.matches("trainerPassword1", updatedTrainer.getPassword()));
         assertTrue(trainer.getActive());
         assertTrue(trainee.getActive());
         assertNotEquals(trainer.getId(), trainee.getId());
@@ -339,6 +358,22 @@ class FlywayMigrationTest {
                     .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
             var swagger = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v3/api-docs")).build(),
                     HttpResponse.BodyHandlers.discarding());
+            var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            UserDao userDao = context.getBean(UserDao.class);
+            String initialHash = transaction.execute(status -> userDao.findPasswordHashByUsername(username).orElseThrow());
+            PasswordEncoder passwordEncoder = context.getBean(PasswordEncoder.class);
+            String newPassword = "ü".repeat(255);
+            var body = new ObjectMapper().writeValueAsString(Map.of("username", username, "oldPassword", generatedPassword,
+                    "newPassword", newPassword));
+            var passwordChanged = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/users/password"))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
+            String newAuthorization = "Basic " + HttpHeaders.encodeBasicAuth(username, newPassword, StandardCharsets.UTF_8);
+            var oldLogin = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/auth/login"))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
+            var newLogin = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/auth/login"))
+                    .header(HttpHeaders.AUTHORIZATION, newAuthorization).build(), HttpResponse.BodyHandlers.discarding());
+            String newHash = transaction.execute(status -> userDao.findPasswordHashByUsername(username).orElseThrow());
 
             // Assert
             assertEquals(201, registered.statusCode());
@@ -349,6 +384,13 @@ class FlywayMigrationTest {
             assertEquals(403, otherProfile.statusCode());
             assertEquals(403, wrongRole.statusCode());
             assertEquals(200, swagger.statusCode());
+            assertNotEquals(generatedPassword, initialHash);
+            assertTrue(passwordEncoder.matches(generatedPassword, initialHash));
+            assertEquals(200, passwordChanged.statusCode());
+            assertNotEquals(initialHash, newHash);
+            assertTrue(passwordEncoder.matches(newPassword, newHash));
+            assertEquals(401, oldLogin.statusCode());
+            assertEquals(200, newLogin.statusCode());
         }
     }
 
@@ -428,20 +470,24 @@ class FlywayMigrationTest {
     void exposesFiveGymMetricsAndIgnoresRolledBackWrites() throws Exception {
         try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
             var facade = context.getBean(GymFacade.class);
-            var trainer = facade.createTrainer(new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
-            var trainee = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
+            var trainerRegistration = facade.createTrainer(new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
+            var traineeRegistration = facade.createTrainee(new Trainee("Jane", "Smith", true, null, null));
+            Trainer trainer = trainerRegistration.profile();
+            Trainee trainee = traineeRegistration.profile();
+            String trainerPassword = trainerRegistration.generatedPassword();
+            String traineePassword = traineeRegistration.generatedPassword();
             var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
             transaction.executeWithoutResult(status -> {
                 facade.createTrainee(new Trainee("Rolledback", "User", true, null, null));
                 status.setRollbackOnly();
             });
 
-            facade.login(trainer.getUsername(), trainer.getPassword());
+            facade.login(trainer.getUsername(), trainerPassword);
             assertThrows(AuthenticationException.class, () -> facade.login(trainer.getUsername(), "incorrect"));
-            facade.toggleTrainerActive(trainer.getUsername(), trainer.getPassword());
-            facade.addTraining(trainer.getUsername(), trainer.getPassword(), new NewTraining(
+            facade.toggleTrainerActive(trainer.getUsername(), trainerPassword);
+            facade.addTraining(trainer.getUsername(), trainerPassword, new NewTraining(
                     trainee.getUsername(), trainer.getUsername(), "Morning run", null, LocalDate.of(2026, 1, 15), 45));
-            facade.deleteTrainee(trainee.getUsername(), trainee.getPassword());
+            facade.deleteTrainee(trainee.getUsername(), traineePassword);
 
             int port = context.getWebServer().getPort();
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/prometheus"))

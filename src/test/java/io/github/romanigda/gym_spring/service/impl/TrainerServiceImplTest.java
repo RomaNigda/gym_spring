@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +44,8 @@ class TrainerServiceImplTest {
     private TrainingTypeDao trainingTypeDao;
     @Mock
     private UserCredentialsGenerator credentialsGenerator;
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private TrainerServiceImpl trainerService;
@@ -54,18 +57,20 @@ class TrainerServiceImplTest {
         doAnswer(invocation -> {
             Trainer profile = invocation.getArgument(0);
             profile.setUsername("John.Doe");
-            profile.setPassword("password12");
-            return null;
+            profile.setPassword("generated-password-hash");
+            return "password12";
         }).when(credentialsGenerator).generateCredentials(any(Trainer.class));
         when(trainerDao.save(any(Trainer.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Trainer input = new Trainer("John", "Doe", false, new TrainingType(null, "cardio"));
 
         // Act
-        Trainer created = trainerService.create(input);
+        var registration = trainerService.create(input);
+        Trainer created = registration.profile();
 
         // Assert
         assertEquals("John.Doe", created.getUsername());
-        assertEquals("password12", created.getPassword());
+        assertEquals("password12", registration.generatedPassword());
+        assertEquals("generated-password-hash", created.getPassword());
         assertTrue(created.getActive());
         assertSame(CARDIO, created.getSpecialization());
         verify(credentialsGenerator).generateCredentials(created);
@@ -195,12 +200,13 @@ class TrainerServiceImplTest {
         // Arrange
         Trainer trainer = trainer("John", "Doe", "John.Doe", true, CARDIO);
         when(trainerDao.findByUsername("John.Doe")).thenReturn(Optional.of(trainer));
+        when(passwordEncoder.encode("brandNew12")).thenReturn("new-password-hash");
 
         // Act
         trainerService.changePassword("John.Doe", "brandNew12");
 
         // Assert
-        assertEquals("brandNew12", trainer.getPassword());
+        assertEquals("new-password-hash", trainer.getPassword());
     }
 
     @Test

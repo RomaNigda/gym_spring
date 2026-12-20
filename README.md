@@ -173,7 +173,8 @@ Deleting a trainee removes their account and related trainings.
 Registration, Swagger and the exposed Actuator endpoints are public. Spring Security
 authenticates other requests using HTTP Basic. Profile operations require the matching
 trainee or trainer role and ownership. Password changes also verify the current password
-in the request body. Use HTTPS outside local development. The response header
+in the request body. Passwords are stored as salted PBKDF2 hashes. The generated password
+is returned once in the registration response. Use HTTPS outside local development. The response header
 `X-Transaction-Id` correlates the request and its service logs.
 
 ```shell
@@ -249,6 +250,8 @@ GymFacade ──► AuthenticationService
   update does not convert the old `user_id`-based profile tables to the current joined
   inheritance; use a fresh database (`docker compose down -v`) when switching from the old
   mapping.
+- The security module expects a fresh database when upgrading from a version that stored
+  plaintext passwords. Only PBKDF2 password hashes are accepted by authentication.
 
 ## Tests
 

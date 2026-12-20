@@ -33,15 +33,17 @@ public class GymSpringApplication {
                 .run()) {
             var facade = context.getBean(GymFacade.class);
 
-            Trainer trainer = facade.createTrainer(
+            var trainerRegistration = facade.createTrainer(
                     new Trainer("John", "Doe", true, new TrainingType(null, "CARDIO")));
-            Trainee trainee = facade.createTrainee(
+            var traineeRegistration = facade.createTrainee(
                     new Trainee("Jane", "Smith", true, LocalDate.of(1995, 5, 20), "Kyiv"));
 
+            Trainee trainee = traineeRegistration.profile();
+            Trainer trainer = trainerRegistration.profile();
             String traineeUsername = trainee.getUsername();
-            String traineePassword = trainee.getPassword();
+            String traineePassword = traineeRegistration.generatedPassword();
             String trainerUsername = trainer.getUsername();
-            String trainerPassword = trainer.getPassword();
+            String trainerPassword = trainerRegistration.generatedPassword();
 
             System.out.println("Created: " + trainer + "\nCreated: " + trainee);
 

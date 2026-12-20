@@ -4,6 +4,7 @@ import io.github.romanigda.gym_spring.dao.TraineeDao;
 import io.github.romanigda.gym_spring.dao.TrainerDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.service.TraineeService;
@@ -11,6 +12,7 @@ import io.github.romanigda.gym_spring.util.ServiceValidation;
 import io.github.romanigda.gym_spring.util.UserCredentialsGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,23 +32,25 @@ public class TraineeServiceImpl implements TraineeService {
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
     private final UserCredentialsGenerator credentialsGenerator;
+    private final PasswordEncoder passwordEncoder;
 
     public TraineeServiceImpl(TraineeDao traineeDao, TrainerDao trainerDao,
-                              UserCredentialsGenerator credentialsGenerator) {
+                              UserCredentialsGenerator credentialsGenerator, PasswordEncoder passwordEncoder) {
         this.traineeDao = traineeDao;
         this.trainerDao = trainerDao;
         this.credentialsGenerator = credentialsGenerator;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
-    public Trainee create(Trainee trainee) {
+    public RegistrationResult<Trainee> create(Trainee trainee) {
         validateTrainee(trainee);
         Trainee profile = new Trainee(trainee.getFirstName().trim(), trainee.getLastName().trim(), true,
                 trainee.getDateOfBirth(), trainee.getAddress());
-        credentialsGenerator.generateCredentials(profile);
+        String generatedPassword = credentialsGenerator.generateCredentials(profile);
         Trainee created = traineeDao.save(profile);
         log.info("Created trainee profile with id {}", created.getId());
-        return created;
+        return new RegistrationResult<>(created, generatedPassword);
     }
 
     @Override
@@ -59,8 +63,8 @@ public class TraineeServiceImpl implements TraineeService {
 
     @Override
     public void changePassword(String username, String newPassword) {
-        String password = ServiceValidation.requireText(newPassword, "newPassword");
-        findExisting(username).setPassword(password);
+        ServiceValidation.validateNewPassword(newPassword);
+        findExisting(username).setPassword(passwordEncoder.encode(newPassword));
         log.info("Changed password for trainee {}", username);
     }
 

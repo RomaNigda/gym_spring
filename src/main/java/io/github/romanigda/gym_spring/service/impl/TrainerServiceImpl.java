@@ -5,6 +5,7 @@ import io.github.romanigda.gym_spring.dao.TrainerDao;
 import io.github.romanigda.gym_spring.dao.TrainingTypeDao;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.service.TrainerService;
@@ -12,6 +13,7 @@ import io.github.romanigda.gym_spring.util.ServiceValidation;
 import io.github.romanigda.gym_spring.util.UserCredentialsGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,25 +29,27 @@ public class TrainerServiceImpl implements TrainerService {
     private final TraineeDao traineeDao;
     private final TrainingTypeDao trainingTypeDao;
     private final UserCredentialsGenerator credentialsGenerator;
+    private final PasswordEncoder passwordEncoder;
 
     public TrainerServiceImpl(TrainerDao trainerDao, TraineeDao traineeDao, TrainingTypeDao trainingTypeDao,
-                              UserCredentialsGenerator credentialsGenerator) {
+                              UserCredentialsGenerator credentialsGenerator, PasswordEncoder passwordEncoder) {
         this.trainerDao = trainerDao;
         this.traineeDao = traineeDao;
         this.trainingTypeDao = trainingTypeDao;
         this.credentialsGenerator = credentialsGenerator;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
-    public Trainer create(Trainer trainer) {
+    public RegistrationResult<Trainer> create(Trainer trainer) {
         validateTrainer(trainer, true);
         TrainingType specialization = resolveTrainingType(trainer.getSpecialization());
         Trainer profile = new Trainer(trainer.getFirstName().trim(), trainer.getLastName().trim(), true,
                 specialization);
-        credentialsGenerator.generateCredentials(profile);
+        String generatedPassword = credentialsGenerator.generateCredentials(profile);
         Trainer created = trainerDao.save(profile);
         log.info("Created trainer profile with id {}", created.getId());
-        return created;
+        return new RegistrationResult<>(created, generatedPassword);
     }
 
     @Override
@@ -58,8 +62,8 @@ public class TrainerServiceImpl implements TrainerService {
 
     @Override
     public void changePassword(String username, String newPassword) {
-        String password = ServiceValidation.requireText(newPassword, "newPassword");
-        findExisting(username).setPassword(password);
+        ServiceValidation.validateNewPassword(newPassword);
+        findExisting(username).setPassword(passwordEncoder.encode(newPassword));
         log.info("Changed password for trainer {}", username);
     }
 

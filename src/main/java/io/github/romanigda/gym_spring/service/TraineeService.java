@@ -1,12 +1,13 @@
 package io.github.romanigda.gym_spring.service;
 
 import io.github.romanigda.gym_spring.domain.Trainee;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 
 import java.util.List;
 
 public interface TraineeService {
     /** Creates an active trainee with generated username and password from the user's first/last name. */
-    Trainee create(Trainee trainee);
+    RegistrationResult<Trainee> create(Trainee trainee);
 
     Trainee selectByUsername(String username);
 

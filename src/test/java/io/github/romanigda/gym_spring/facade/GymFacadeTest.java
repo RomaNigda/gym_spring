@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.facade;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.TrainingType;
+import io.github.romanigda.gym_spring.dto.RegistrationResult;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
@@ -52,13 +53,14 @@ class GymFacadeTest {
     void createTraineeDoesNotRequireAuthentication() {
         // Arrange
         Trainee input = new Trainee("Jane", "Smith", true, LocalDate.of(1995, 5, 20), null);
-        when(traineeService.create(input)).thenReturn(input);
+        var registration = new RegistrationResult<>(input, "generated-password");
+        when(traineeService.create(input)).thenReturn(registration);
 
         // Act
-        Trainee created = facade.createTrainee(input);
+        var created = facade.createTrainee(input);
 
         // Assert
-        assertSame(input, created);
+        assertSame(registration, created);
         verifyNoInteractions(authenticationService);
     }
 
@@ -94,7 +96,8 @@ class GymFacadeTest {
 
         // Assert
         order.verify(authenticationService).authenticate("Jane.Smith", "oldPass123");
-        order.verify(traineeService).changePassword("Jane.Smith", "newPass123");
+        order.verify(traineeService).selectByUsername("Jane.Smith");
+        order.verify(authenticationService).changePassword("Jane.Smith", "oldPass123", "newPass123");
     }
 
     @Test

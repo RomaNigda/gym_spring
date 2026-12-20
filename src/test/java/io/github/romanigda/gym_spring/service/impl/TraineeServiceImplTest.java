@@ -14,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -42,6 +43,8 @@ class TraineeServiceImplTest {
     private TrainerDao trainerDao;
     @Mock
     private UserCredentialsGenerator credentialsGenerator;
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private TraineeServiceImpl traineeService;
@@ -52,20 +55,22 @@ class TraineeServiceImplTest {
         doAnswer(invocation -> {
             Trainee profile = invocation.getArgument(0);
             profile.setUsername("Jane.Smith1");
-            profile.setPassword("pass123456");
-            return null;
+            profile.setPassword("generated-password-hash");
+            return "pass123456";
         }).when(credentialsGenerator).generateCredentials(any(Trainee.class));
         when(traineeDao.save(any(Trainee.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Trainee input = new Trainee(" Jane ", "Smith", false, LocalDate.of(1995, 5, 20), "Kyiv");
 
         // Act
-        Trainee created = traineeService.create(input);
+        var registration = traineeService.create(input);
+        Trainee created = registration.profile();
 
         // Assert
         assertEquals("Jane", created.getFirstName());
         assertEquals("Smith", created.getLastName());
         assertEquals("Jane.Smith1", created.getUsername());
-        assertEquals("pass123456", created.getPassword());
+        assertEquals("pass123456", registration.generatedPassword());
+        assertEquals("generated-password-hash", created.getPassword());
         assertTrue(created.getActive());
         assertEquals(LocalDate.of(1995, 5, 20), created.getDateOfBirth());
         assertEquals("Kyiv", created.getAddress());
@@ -79,7 +84,7 @@ class TraineeServiceImplTest {
         Trainee input = new Trainee("Jane", "Smith", true, null, null);
 
         // Act
-        Trainee created = traineeService.create(input);
+        Trainee created = traineeService.create(input).profile();
 
         // Assert
         assertEquals(null, created.getDateOfBirth());
@@ -132,12 +137,13 @@ class TraineeServiceImplTest {
         // Arrange
         Trainee trainee = trainee("Jane.Smith", true);
         when(traineeDao.findByUsername("Jane.Smith")).thenReturn(Optional.of(trainee));
+        when(passwordEncoder.encode("newPassword1")).thenReturn("new-password-hash");
 
         // Act
         traineeService.changePassword("Jane.Smith", "newPassword1");
 
         // Assert
-        assertEquals("newPassword1", trainee.getPassword());
+        assertEquals("new-password-hash", trainee.getPassword());
     }
 
     @Test
