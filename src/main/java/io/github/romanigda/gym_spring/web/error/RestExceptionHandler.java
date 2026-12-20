@@ -5,7 +5,6 @@ import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.ApiError;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,16 +28,17 @@ import java.util.List;
 
 @RestControllerAdvice
 public class RestExceptionHandler extends ResponseEntityExceptionHandler {
+    public static final String BASIC_CHALLENGE = "Basic realm=\"gym\", charset=\"UTF-8\"";
     private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
 
-    @ExceptionHandler(AuthenticationException.class)
+    @ExceptionHandler({AuthenticationException.class, org.springframework.security.core.AuthenticationException.class})
     ResponseEntity<Object> unauthorized(HttpServletRequest request) {
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE);
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, BASIC_CHALLENGE);
         return error(HttpStatus.UNAUTHORIZED, "Authentication failed", headers, List.of(), request);
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
+    @ExceptionHandler({AccessDeniedException.class, org.springframework.security.access.AccessDeniedException.class})
     ResponseEntity<Object> forbidden(HttpServletRequest request) {
         return error(HttpStatus.FORBIDDEN, "Access denied", new HttpHeaders(), List.of(), request);
     }

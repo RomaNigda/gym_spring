@@ -3,7 +3,6 @@ package io.github.romanigda.gym_spring.web.controller;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TrainingApi;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.NewTrainingRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -23,10 +22,10 @@ public class TrainingController implements TrainingApi {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<Void> addTraining(NewTrainingRequest training, BasicCredentials credentials) {
+    public ResponseEntity<Void> addTraining(NewTrainingRequest training) {
         var newTraining = new NewTraining(training.traineeUsername(), training.trainerUsername(),
                 training.trainingName(), null, training.trainingDate(), training.trainingDuration());
-        facade.addTraining(credentials.username(), credentials.password(), newTraining);
+        facade.addTraining(newTraining);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 }

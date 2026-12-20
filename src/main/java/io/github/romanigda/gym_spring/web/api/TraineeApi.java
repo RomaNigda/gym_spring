@@ -1,6 +1,6 @@
 package io.github.romanigda.gym_spring.web.api;
 
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.util.ServiceValidation;
 import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileUpdateRequest;
@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -36,8 +37,8 @@ public interface TraineeApi {
     })
     ResponseEntity<TraineeProfileResponse> getTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "Update the authenticated trainee's profile",
             description = "Replaces the editable profile fields. Omitted optional fields are cleared.",
@@ -50,9 +51,9 @@ public interface TraineeApi {
             })
     ResponseEntity<TraineeProfileResponse> updateTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeProfileUpdateRequest update,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "Delete the authenticated trainee's profile and related trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainee profile deleted", content = @Content),
@@ -63,8 +64,8 @@ public interface TraineeApi {
     })
     ResponseEntity<Void> deleteTrainee(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "Toggle the authenticated trainee's active status",
             description = "Each call switches the current status. The isActive field is required by the request contract.",
@@ -77,9 +78,9 @@ public interface TraineeApi {
             })
     ResponseEntity<Void> toggleTraineeActive(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
             @Valid @RequestBody ProfileStatusUpdateRequest status,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "List active trainers not assigned to the authenticated trainee", responses = {
             @ApiResponse(responseCode = "200", description = "Available trainers"),
@@ -90,8 +91,8 @@ public interface TraineeApi {
     })
     ResponseEntity<List<TrainerSummary>> getAvailableTrainers(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "Replace the authenticated trainee's assigned trainers", responses = {
             @ApiResponse(responseCode = "200", description = "Updated trainer list"),
@@ -102,9 +103,9 @@ public interface TraineeApi {
     })
     ResponseEntity<List<TrainerSummary>> updateTraineeTrainers(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
             @Valid @RequestBody TraineeTrainersUpdateRequest update,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Parameter(hidden = true) Principal principal);
 
     @Operation(summary = "List the authenticated trainee's trainings", responses = {
             @ApiResponse(responseCode = "200", description = "Trainee trainings"),
@@ -114,12 +115,12 @@ public interface TraineeApi {
     })
     ResponseEntity<List<TraineeTrainingResponse>> getTraineeTrainings(
             @PathVariable("username") @NotBlank @Size(max = 255)
-            @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username,
+            @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username,
             @RequestParam(name = "fromDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate fromDate,
             @RequestParam(name = "toDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate toDate,
             @RequestParam(name = "trainerName", required = false) String trainerName,
             @RequestParam(name = "trainingTypeName", required = false) String trainingTypeName,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Parameter(hidden = true) Principal principal);
 }

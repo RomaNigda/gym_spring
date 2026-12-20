@@ -4,7 +4,6 @@ import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TraineeApi;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TraineeProfileResponse;
@@ -22,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -38,9 +38,9 @@ public class TraineeController implements TraineeApi {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<TraineeProfileResponse> getTrainee(String username, BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        var trainee = facade.selectTrainee(username, credentials.password());
+    public ResponseEntity<TraineeProfileResponse> getTrainee(String username, Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        var trainee = facade.selectTrainee(username);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(trainee, false));
     }
 
@@ -49,19 +49,19 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<TraineeProfileResponse> updateTrainee(
             String username,
             TraineeProfileUpdateRequest update,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
         var changes = new Trainee(update.firstName(), update.lastName(), update.isActive(),
                 update.dateOfBirth(), update.address());
-        var updated = facade.updateTrainee(username, credentials.password(), changes);
+        var updated = facade.updateTrainee(username, changes);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TraineeProfileResponse.from(updated, true));
     }
 
     @DeleteMapping
     @Override
-    public ResponseEntity<Void> deleteTrainee(String username, BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        facade.deleteTrainee(username, credentials.password());
+    public ResponseEntity<Void> deleteTrainee(String username, Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        facade.deleteTrainee(username);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 
@@ -70,17 +70,17 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<Void> toggleTraineeActive(
             String username,
             ProfileStatusUpdateRequest status,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        facade.toggleTraineeActive(username, credentials.password());
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        facade.toggleTraineeActive(username);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping(path = "/available-trainers", produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(String username, BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        List<TrainerSummary> trainers = facade.selectTrainersNotAssignedToTrainee(username, credentials.password())
+    public ResponseEntity<List<TrainerSummary>> getAvailableTrainers(String username, Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        List<TrainerSummary> trainers = facade.selectTrainersNotAssignedToTrainee(username)
                 .stream().map(TrainerSummary::from).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainers);
     }
@@ -91,11 +91,11 @@ public class TraineeController implements TraineeApi {
     public ResponseEntity<List<TrainerSummary>> updateTraineeTrainers(
             String username,
             TraineeTrainersUpdateRequest update,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
         List<String> trainerUsernames = update.trainers().stream()
                 .map(TraineeTrainersUpdateRequest.TrainerUsername::username).toList();
-        var updated = facade.updateTraineeTrainers(username, credentials.password(), trainerUsernames);
+        var updated = facade.updateTraineeTrainers(username, trainerUsernames);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(TrainerSummary.fromAll(updated.getTrainers()));
     }
@@ -108,10 +108,10 @@ public class TraineeController implements TraineeApi {
             LocalDate toDate,
             String trainerName,
             String trainingTypeName,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
         var criteria = new TraineeTrainingCriteria(fromDate, toDate, trainerName, trainingTypeName);
-        List<TraineeTrainingResponse> trainings = facade.selectTraineeTrainings(username, credentials.password(), criteria)
+        List<TraineeTrainingResponse> trainings = facade.selectTraineeTrainings(username, criteria)
                 .stream().map(TraineeTrainingResponse::from).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainings);
     }

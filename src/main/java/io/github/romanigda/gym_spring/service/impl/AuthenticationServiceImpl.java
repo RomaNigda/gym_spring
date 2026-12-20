@@ -1,6 +1,7 @@
 package io.github.romanigda.gym_spring.service.impl;
 
 import io.github.romanigda.gym_spring.dao.UserDao;
+import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.ValidationException;
 import io.github.romanigda.gym_spring.metrics.GymMetrics;
@@ -24,22 +25,20 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     @Override
     @Transactional(readOnly = true)
-    public void authenticate(String username, String password) {
+    public User authenticate(String username, String password) {
         try {
             requireCredentials(username, password);
-            boolean matches = userDao.findByUsername(username.trim())
-                    .map(user -> user.getPassword().equals(password))
-                    .orElse(false);
-            if (!matches) {
-                log.warn("Authentication failed");
-                throw new AuthenticationException("Invalid username or password");
-            }
+            User user = userDao.findByUsername(username.trim())
+                    .filter(account -> account.getPassword().equals(password))
+                    .orElseThrow(() -> new AuthenticationException("Invalid username or password"));
+            metrics.recordAuthentication(true);
+            log.debug("User authenticated");
+            return user;
         } catch (AuthenticationException exception) {
             metrics.recordAuthentication(false);
+            log.warn("Authentication failed");
             throw exception;
         }
-        metrics.recordAuthentication(true);
-        log.debug("User authenticated");
     }
 
     @Override
@@ -60,6 +59,9 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             log.warn("Authentication failed: username or password is blank");
             throw new AuthenticationException("Username and password must not be blank");
+        }
+        if (username.chars().anyMatch(Character::isISOControl) || password.chars().anyMatch(Character::isISOControl)) {
+            throw new AuthenticationException("Invalid username or password");
         }
     }
 }

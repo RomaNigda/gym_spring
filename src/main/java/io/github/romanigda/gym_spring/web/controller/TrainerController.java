@@ -4,7 +4,6 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TrainerApi;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.dto.ProfileStatusUpdateRequest;
 import io.github.romanigda.gym_spring.web.dto.TrainerProfileResponse;
@@ -19,6 +18,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -35,9 +35,9 @@ public class TrainerController implements TrainerApi {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<TrainerProfileResponse> getTrainer(String username, BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        var trainer = facade.selectTrainer(username, credentials.password());
+    public ResponseEntity<TrainerProfileResponse> getTrainer(String username, Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        var trainer = facade.selectTrainer(username);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(TrainerProfileResponse.from(trainer, false));
     }
@@ -47,10 +47,10 @@ public class TrainerController implements TrainerApi {
     public ResponseEntity<TrainerProfileResponse> updateTrainer(
             String username,
             TrainerProfileUpdateRequest update,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
         var changes = new Trainer(update.firstName(), update.lastName(), update.isActive(), null);
-        var updated = facade.updateTrainer(username, credentials.password(), changes);
+        var updated = facade.updateTrainer(username, changes);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(TrainerProfileResponse.from(updated, true));
     }
@@ -60,9 +60,9 @@ public class TrainerController implements TrainerApi {
     public ResponseEntity<Void> toggleTrainerActive(
             String username,
             ProfileStatusUpdateRequest status,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
-        facade.toggleTrainerActive(username, credentials.password());
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
+        facade.toggleTrainerActive(username);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
     }
 
@@ -73,10 +73,10 @@ public class TrainerController implements TrainerApi {
             LocalDate fromDate,
             LocalDate toDate,
             String traineeName,
-            BasicCredentials credentials) {
-        profileAccess.requireOwner(username, credentials);
+            Principal principal) {
+        profileAccess.requireOwner(username, principal);
         var criteria = new TrainerTrainingCriteria(fromDate, toDate, traineeName);
-        List<TrainerTrainingResponse> trainings = facade.selectTrainerTrainings(username, credentials.password(), criteria)
+        List<TrainerTrainingResponse> trainings = facade.selectTrainerTrainings(username, criteria)
                 .stream().map(TrainerTrainingResponse::from).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(trainings);
     }

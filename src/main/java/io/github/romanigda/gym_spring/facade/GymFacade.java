@@ -14,13 +14,17 @@ import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** Entry point for all gym operations; everything except profile creation requires valid credentials. */
+/** Entry point for gym operations. HTTP callers use method authorization; the demo supplies credentials explicitly. */
 @Component
 public class GymFacade {
+    private static final String IS_OWNER = "#username != null and #username.trim() == authentication.name";
+    private static final String TRAINEE_OWNER = "hasRole('TRAINEE') and " + IS_OWNER;
+    private static final String TRAINER_OWNER = "hasRole('TRAINER') and " + IS_OWNER;
     private final AuthenticationService authenticationService;
     private final TraineeService traineeService;
     private final TrainerService trainerService;
@@ -69,11 +73,21 @@ public class GymFacade {
 
     public Trainer selectTrainer(String username, String password) {
         authenticationService.authenticate(username, password);
+        return selectTrainer(username);
+    }
+
+    @PreAuthorize(TRAINER_OWNER)
+    public Trainer selectTrainer(String username) {
         return trainerService.selectByUsername(username);
     }
 
     public Trainee selectTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
+        return selectTrainee(username);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public Trainee selectTrainee(String username) {
         return traineeService.selectByUsername(username);
     }
 
@@ -89,6 +103,11 @@ public class GymFacade {
 
     public Trainer updateTrainer(String username, String password, Trainer trainer) {
         authenticateTrainer(username, password);
+        return updateTrainer(username, trainer);
+    }
+
+    @PreAuthorize(TRAINER_OWNER)
+    public Trainer updateTrainer(String username, Trainer trainer) {
         if (trainer == null) {
             throw new ValidationException("Trainer and its user data must not be null");
         }
@@ -98,6 +117,11 @@ public class GymFacade {
 
     public Trainee updateTrainee(String username, String password, Trainee trainee) {
         authenticateTrainee(username, password);
+        return updateTrainee(username, trainee);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public Trainee updateTrainee(String username, Trainee trainee) {
         if (trainee == null) {
             throw new ValidationException("Trainee and its user data must not be null");
         }
@@ -107,6 +131,11 @@ public class GymFacade {
 
     public boolean toggleTraineeActive(String username, String password) {
         authenticateTrainee(username, password);
+        return toggleTraineeActive(username);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public boolean toggleTraineeActive(String username) {
         boolean active = traineeService.toggleActive(username);
         metrics.recordActivityToggle(ProfileRole.TRAINEE, active);
         return active;
@@ -114,6 +143,11 @@ public class GymFacade {
 
     public boolean toggleTrainerActive(String username, String password) {
         authenticateTrainer(username, password);
+        return toggleTrainerActive(username);
+    }
+
+    @PreAuthorize(TRAINER_OWNER)
+    public boolean toggleTrainerActive(String username) {
         boolean active = trainerService.toggleActive(username);
         metrics.recordActivityToggle(ProfileRole.TRAINER, active);
         return active;
@@ -121,22 +155,42 @@ public class GymFacade {
 
     public void deleteTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
+        deleteTrainee(username);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public void deleteTrainee(String username) {
         traineeService.deleteByUsername(username);
         metrics.recordTraineeDeleted();
     }
 
     public List<Training> selectTraineeTrainings(String username, String password, TraineeTrainingCriteria criteria) {
         authenticationService.authenticate(username, password);
+        return selectTraineeTrainings(username, criteria);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public List<Training> selectTraineeTrainings(String username, TraineeTrainingCriteria criteria) {
         return trainingService.selectTraineeTrainings(username, criteria);
     }
 
     public List<Training> selectTrainerTrainings(String username, String password, TrainerTrainingCriteria criteria) {
         authenticationService.authenticate(username, password);
+        return selectTrainerTrainings(username, criteria);
+    }
+
+    @PreAuthorize(TRAINER_OWNER)
+    public List<Training> selectTrainerTrainings(String username, TrainerTrainingCriteria criteria) {
         return trainingService.selectTrainerTrainings(username, criteria);
     }
 
     public Training addTraining(String username, String password, NewTraining newTraining) {
         authenticateTrainer(username, password);
+        return addTraining(newTraining);
+    }
+
+    @PreAuthorize("hasRole('TRAINER')")
+    public Training addTraining(NewTraining newTraining) {
         Training training = trainingService.addTraining(newTraining);
         metrics.recordTrainingDuration(training.getTrainingDuration());
         return training;
@@ -144,16 +198,31 @@ public class GymFacade {
 
     public List<TrainingType> getTrainingTypes(String username, String password) {
         authenticationService.authenticate(username, password);
+        return getTrainingTypes();
+    }
+
+    @PreAuthorize("hasAnyRole('TRAINEE', 'TRAINER')")
+    public List<TrainingType> getTrainingTypes() {
         return trainingService.getTrainingTypes();
     }
 
     public List<Trainer> selectTrainersNotAssignedToTrainee(String username, String password) {
         authenticationService.authenticate(username, password);
+        return selectTrainersNotAssignedToTrainee(username);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public List<Trainer> selectTrainersNotAssignedToTrainee(String username) {
         return trainerService.selectNotAssignedToTrainee(username);
     }
 
     public Trainee updateTraineeTrainers(String username, String password, List<String> trainerUsernames) {
         authenticationService.authenticate(username, password);
+        return updateTraineeTrainers(username, trainerUsernames);
+    }
+
+    @PreAuthorize(TRAINEE_OWNER)
+    public Trainee updateTraineeTrainers(String username, List<String> trainerUsernames) {
         return traineeService.updateTrainers(username, trainerUsernames);
     }
 }

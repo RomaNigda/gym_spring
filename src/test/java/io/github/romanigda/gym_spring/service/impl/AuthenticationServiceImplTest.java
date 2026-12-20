@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,13 +34,16 @@ class AuthenticationServiceImplTest {
     @Test
     void authenticateSucceedsWhenPasswordMatches() {
         // Arrange
-        when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(user("John.Doe", "secret1234")));
+        User account = user("John.Doe", "secret1234");
+        when(userDao.findByUsername("John.Doe")).thenReturn(Optional.of(account));
 
         // Act
-        authenticationService.authenticate("John.Doe", "secret1234");
+        User authenticated = authenticationService.authenticate("John.Doe", "secret1234");
 
         // Assert
+        assertSame(account, authenticated);
         verify(userDao).findByUsername("John.Doe");
+        verify(metrics).recordAuthentication(true);
     }
 
     @Test

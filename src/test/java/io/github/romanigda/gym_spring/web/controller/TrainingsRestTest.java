@@ -8,20 +8,11 @@ import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.NewTraining;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
-import io.github.romanigda.gym_spring.facade.GymFacade;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
-import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -36,8 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ExtendWith(MockitoExtension.class)
-class TrainingsRestTest {
+class TrainingsRestTest extends SecurityMvcTestSupport {
     private static final String ASSIGNED_TRAINERS_PATH = "/trainees/{username}/trainers";
     private static final String TRAINEE_TRAININGS_PATH = "/trainees/{username}/trainings";
     private static final String TRAINER_TRAININGS_PATH = "/trainers/{username}/trainings";
@@ -52,29 +42,19 @@ class TrainingsRestTest {
              "trainingDate":"2026-04-15","trainingDuration":30}
             """;
 
-    @Mock
-    private GymFacade facade;
-
     private final ObjectMapper json = new ObjectMapper();
-    private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        var profileAccess = new ProfileAccess(facade);
-        mvc = MockMvcBuilders.standaloneSetup(
-                        new TraineeController(facade, profileAccess),
-                        new TrainerController(facade, profileAccess),
-                        new TrainingController(facade))
-                .setControllerAdvice(new RestExceptionHandler())
-                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
-                .build();
+        authenticateAsTrainee(TRAINEE, PASSWORD);
+        authenticateAsTrainer(TRAINER, PASSWORD);
     }
 
     @Test
     void replacesTheTraineesTrainersAndReturnsTheTrainerSummaries() throws Exception {
         var trainee = new Trainee("Oleh", "Client", true, null, null);
         trainee.getTrainers().add(trainer());
-        when(facade.updateTraineeTrainers(TRAINEE, PASSWORD, List.of(TRAINER))).thenReturn(trainee);
+        when(facade.updateTraineeTrainers(TRAINEE, List.of(TRAINER))).thenReturn(trainee);
 
         var response = mvc.perform(put(ASSIGNED_TRAINERS_PATH, TRAINEE)
                         .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)).contentType(MediaType.APPLICATION_JSON)
@@ -91,7 +71,7 @@ class TrainingsRestTest {
 
     @Test
     void explicitEmptyTrainerListClearsAssignments() throws Exception {
-        when(facade.updateTraineeTrainers(TRAINEE, PASSWORD, List.of()))
+        when(facade.updateTraineeTrainers(TRAINEE, List.of()))
                 .thenReturn(new Trainee("Oleh", "Client", true, null, null));
 
         var response = mvc.perform(put(ASSIGNED_TRAINERS_PATH, TRAINEE)
@@ -118,7 +98,7 @@ class TrainingsRestTest {
     @Test
     void traineeTrainingsForwardAllFiltersAndReturnTrainerNames() throws Exception {
         var criteria = new TraineeTrainingCriteria(DATE.minusDays(1), DATE, "Anna", "CARDIO");
-        when(facade.selectTraineeTrainings(TRAINEE, PASSWORD, criteria)).thenReturn(List.of(training()));
+        when(facade.selectTraineeTrainings(TRAINEE, criteria)).thenReturn(List.of(training()));
 
         var response = mvc.perform(get(TRAINEE_TRAININGS_PATH, TRAINEE)
                         .header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
@@ -135,7 +115,7 @@ class TrainingsRestTest {
     @Test
     void trainerTrainingsAcceptOptionalFiltersAndReturnTraineeNames() throws Exception {
         var criteria = new TrainerTrainingCriteria(null, DATE, "Oleh");
-        when(facade.selectTrainerTrainings(TRAINER, PASSWORD, criteria)).thenReturn(List.of(training()));
+        when(facade.selectTrainerTrainings(TRAINER, criteria)).thenReturn(List.of(training()));
 
         var response = mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER)
                         .header(HttpHeaders.AUTHORIZATION, basic(TRAINER))
@@ -155,7 +135,7 @@ class TrainingsRestTest {
                 .andExpect(status().isOk()).andReturn().getResponse();
 
         assertEquals("", response.getContentAsString());
-        verify(facade).addTraining(TRAINER, PASSWORD, new NewTraining(TRAINEE, TRAINER, "Morning run", null, DATE, 30));
+        verify(facade).addTraining(new NewTraining(TRAINEE, TRAINER, "Morning run", null, DATE, 30));
     }
 
     @Test
@@ -164,7 +144,27 @@ class TrainingsRestTest {
         mvc.perform(get(TRAINER_TRAININGS_PATH, TRAINER)).andExpect(status().isUnauthorized());
         mvc.perform(post(TRAININGS_PATH).contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void rejectsAuthenticatedUsersWithTheWrongRole() throws Exception {
+        // Arrange
+        var trainerProfile = get("/trainers/{username}", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE));
+        var traineeProfile = get("/trainees/{username}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINER));
+        var addTraining = post(TRAININGS_PATH).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
+                .contentType(MediaType.APPLICATION_JSON).content(TRAINING_JSON);
+
+        // Act
+        var trainerResult = mvc.perform(trainerProfile);
+        var traineeResult = mvc.perform(traineeProfile);
+        var trainingResult = mvc.perform(addTraining);
+
+        // Assert
+        trainerResult.andExpect(status().isForbidden());
+        traineeResult.andExpect(status().isForbidden());
+        trainingResult.andExpect(status().isForbidden());
         verifyNoInteractions(facade);
     }
 

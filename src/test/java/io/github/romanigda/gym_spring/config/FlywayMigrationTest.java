@@ -17,7 +17,7 @@ import io.github.romanigda.gym_spring.service.AuthenticationService;
 import io.github.romanigda.gym_spring.service.TraineeService;
 import io.github.romanigda.gym_spring.service.TrainerService;
 import io.github.romanigda.gym_spring.service.TrainingService;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import jakarta.validation.ConstraintViolationException;
 import org.flywaydb.core.Flyway;
@@ -45,6 +45,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -305,10 +306,49 @@ class FlywayMigrationTest {
             var response = client.send(request, HttpResponse.BodyHandlers.discarding());
 
             assertEquals(401, response.statusCode());
-            assertEquals(BasicCredentials.CHALLENGE,
+            assertEquals(RestExceptionHandler.BASIC_CHALLENGE,
                     response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE).orElseThrow());
             assertTrue(response.headers().firstValue(RestRequestLoggingFilter.TRANSACTION_HEADER).isPresent());
             assertEquals(DEFAULT_TYPES, trainingTypeNames());
+        }
+    }
+
+    @Test
+    void authenticatesRegisteredUsersAndEnforcesRolesAndProfileOwnership() throws Exception {
+        try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
+            // Arrange
+            String baseUrl = "http://127.0.0.1:" + context.getWebServer().getPort();
+            var registration = HttpRequest.newBuilder(URI.create(baseUrl + "/trainees"))
+                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""
+                            {"firstName":"Jane","lastName":"Smith"}
+                            """))
+                    .build();
+
+            // Act
+            var registered = client.send(registration, HttpResponse.BodyHandlers.ofString());
+            var credentials = new ObjectMapper().readTree(registered.body());
+            String username = credentials.path("username").asText();
+            String generatedPassword = credentials.path("password").asText();
+            String authorization = "Basic " + HttpHeaders.encodeBasicAuth(username, generatedPassword, StandardCharsets.UTF_8);
+            var ownProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/" + username))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.ofString());
+            var otherProfile = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainees/Other.User"))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
+            var wrongRole = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/trainers/" + username))
+                    .header(HttpHeaders.AUTHORIZATION, authorization).build(), HttpResponse.BodyHandlers.discarding());
+            var swagger = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/v3/api-docs")).build(),
+                    HttpResponse.BodyHandlers.discarding());
+
+            // Assert
+            assertEquals(201, registered.statusCode());
+            assertEquals("Jane.Smith", username);
+            assertEquals(10, generatedPassword.length());
+            assertEquals(200, ownProfile.statusCode());
+            assertEquals("Jane", new ObjectMapper().readTree(ownProfile.body()).path("firstName").asText());
+            assertEquals(403, otherProfile.statusCode());
+            assertEquals(403, wrongRole.statusCode());
+            assertEquals(200, swagger.statusCode());
         }
     }
 

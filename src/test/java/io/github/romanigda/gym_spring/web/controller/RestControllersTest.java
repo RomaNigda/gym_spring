@@ -7,23 +7,15 @@ import io.github.romanigda.gym_spring.domain.User;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
 import io.github.romanigda.gym_spring.exception.DuplicateEntityException;
 import io.github.romanigda.gym_spring.exception.EntityNotFoundException;
-import io.github.romanigda.gym_spring.facade.GymFacade;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
 import io.github.romanigda.gym_spring.web.dto.RegisteredCredentials;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import io.github.romanigda.gym_spring.web.filter.RestRequestLoggingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -36,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,27 +38,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ExtendWith(MockitoExtension.class)
-class RestControllersTest {
+class RestControllersTest extends SecurityMvcTestSupport {
     private static final String LOGIN_PATH = "/auth/login";
     private static final String PASSWORD_PATH = "/users/password";
     private static final String USERNAME = "Oksana.Petrenko";
     private static final String PASSWORD = "generated-password";
     private static final String TRANSACTION_HEADER = RestRequestLoggingFilter.TRANSACTION_HEADER;
 
-    @Mock
-    private GymFacade facade;
-
     private final ObjectMapper json = new ObjectMapper();
-    private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new RegistrationController(facade), new AuthenticationController(facade))
-                .setControllerAdvice(new RestExceptionHandler())
-                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
-                .addFilters(new RestRequestLoggingFilter())
-                .build();
+        authenticateAsTrainee(USERNAME, PASSWORD);
     }
 
     @Test
@@ -143,12 +125,12 @@ class RestControllersTest {
     }
 
     @Test
-    void loginPassesBasicCredentialsToFacadeAndSharesTheTransactionId() throws Exception {
+    void loginAuthenticatesThroughSpringSecurityAndSharesTheTransactionId() throws Exception {
         var serviceTransactionId = new AtomicReference<String>();
-        doAnswer(invocation -> {
+        when(authenticationService.authenticate(USERNAME, "with:colon")).thenAnswer(invocation -> {
             serviceTransactionId.set(MDC.get(RestRequestLoggingFilter.TRANSACTION_ID));
-            return null;
-        }).when(facade).login(USERNAME, "with:colon");
+            return withCredentials(new Trainee());
+        });
 
         MvcResult result = mvc.perform(get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":with:colon")))
                 .andExpect(status().isOk())
@@ -160,13 +142,17 @@ class RestControllersTest {
         assertEquals(transactionId, serviceTransactionId.get());
         assertEquals("", result.getResponse().getContentAsString());
         assertNull(MDC.get(RestRequestLoggingFilter.TRANSACTION_ID));
+        assertNull(result.getRequest().getSession(false));
+        mvc.perform(get(LOGIN_PATH)).andExpect(status().isUnauthorized());
+        verify(authenticationService).authenticate(USERNAME, "with:colon");
+        verifyNoInteractions(facade);
     }
 
     @Test
     void loginRejectsMissingOrMalformedBasicCredentials() throws Exception {
         mvc.perform(get(LOGIN_PATH))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
         for (String authorization : new String[]{"Basic $$$", basic(USERNAME), basic(USERNAME + ":\u0000password")}) {
             mvc.perform(get(LOGIN_PATH).header(HttpHeaders.AUTHORIZATION, authorization))
                     .andExpect(status().isUnauthorized());
@@ -176,12 +162,13 @@ class RestControllersTest {
 
     @Test
     void loginReturnsSafeErrorAndTheTransactionIdWhenAuthenticationFails() throws Exception {
-        doThrow(new AuthenticationException(PASSWORD)).when(facade).login(USERNAME, PASSWORD);
+        when(authenticationService.authenticate(USERNAME, PASSWORD))
+                .thenThrow(new AuthenticationException(PASSWORD));
 
         MvcResult result = mvc.perform(get(LOGIN_PATH)
                         .header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE))
                 .andReturn();
 
         String response = result.getResponse().getContentAsString();
@@ -192,7 +179,8 @@ class RestControllersTest {
 
     @Test
     void changesPasswordWithCredentialsInTheRequestBody() throws Exception {
-        MvcResult result = mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+        MvcResult result = mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","oldPassword":"generated-password","newPassword":"new:password"}
                 """)).andExpect(status().isOk()).andReturn();
 
@@ -202,7 +190,8 @@ class RestControllersTest {
 
     @Test
     void rejectsIncompletePasswordChangeBeforeCallingFacade() throws Exception {
-        mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","newPassword":"new:password"}
                 """)).andExpect(status().isBadRequest());
 
@@ -214,10 +203,30 @@ class RestControllersTest {
         doThrow(new AuthenticationException("Invalid credentials"))
                 .when(facade).changePassword(USERNAME, "wrong", "new:password");
 
-        mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(put(PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
                 {"username":"Oksana.Petrenko","oldPassword":"wrong","newPassword":"new:password"}
                 """)).andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
+    }
+
+    @Test
+    void passwordChangeRequiresBasicAuthenticationAndOwnership() throws Exception {
+        // Arrange
+        String body = """
+                {"username":"Other.User","oldPassword":"generated-password","newPassword":"new:password"}
+                """;
+
+        // Act
+        var unauthenticated = mvc.perform(put(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content(body));
+        var otherAccount = mvc.perform(put(PASSWORD_PATH)
+                .header(HttpHeaders.AUTHORIZATION, basic(USERNAME + ":" + PASSWORD))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+
+        // Assert
+        unauthenticated.andExpect(status().isUnauthorized());
+        otherAccount.andExpect(status().isForbidden());
+        verifyNoInteractions(facade);
     }
 
     private void assertCredentials(MvcResult result) throws Exception {

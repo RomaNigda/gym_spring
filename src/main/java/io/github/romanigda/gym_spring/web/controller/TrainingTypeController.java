@@ -2,7 +2,6 @@ package io.github.romanigda.gym_spring.web.controller;
 
 import io.github.romanigda.gym_spring.facade.GymFacade;
 import io.github.romanigda.gym_spring.web.api.TrainingTypeApi;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.TrainingTypeReference;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -24,8 +23,8 @@ public class TrainingTypeController implements TrainingTypeApi {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public ResponseEntity<List<TrainingTypeReference>> getTrainingTypes(BasicCredentials credentials) {
-        List<TrainingTypeReference> types = facade.getTrainingTypes(credentials.username(), credentials.password())
+    public ResponseEntity<List<TrainingTypeReference>> getTrainingTypes() {
+        List<TrainingTypeReference> types = facade.getTrainingTypes()
                 .stream().map(TrainingTypeReference::from).toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(types);
     }

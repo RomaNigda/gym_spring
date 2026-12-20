@@ -1,9 +1,7 @@
 package io.github.romanigda.gym_spring.web.api;
 
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
 import io.github.romanigda.gym_spring.web.dto.NewTrainingRequest;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -18,9 +16,9 @@ public interface TrainingApi {
                     @ApiResponse(responseCode = "200", description = "Training added", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Invalid training data"),
                     @ApiResponse(responseCode = "401", description = "Missing or invalid credentials"),
+                    @ApiResponse(responseCode = "403", description = "Trainer role required"),
                     @ApiResponse(responseCode = "404", description = "Trainer or trainee profile not found")
             })
     ResponseEntity<Void> addTraining(
-            @Valid @RequestBody NewTrainingRequest training,
-            @Parameter(hidden = true) BasicCredentials credentials);
+            @Valid @RequestBody NewTrainingRequest training);
 }

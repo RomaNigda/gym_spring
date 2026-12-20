@@ -7,20 +7,11 @@ import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TraineeTrainingCriteria;
 import io.github.romanigda.gym_spring.exception.AuthenticationException;
-import io.github.romanigda.gym_spring.facade.GymFacade;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
-import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
 import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -29,7 +20,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -41,25 +31,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ExtendWith(MockitoExtension.class)
-class TraineeControllerTest {
+class TraineeControllerTest extends SecurityMvcTestSupport {
     private static final String TRAINEE = "Jane.Smith";
     private static final String TRAINER = "John.Brown";
     private static final String PASSWORD = "example-password";
     private static final TrainingType CARDIO = new TrainingType(2L, "CARDIO");
 
-    @Mock
-    private GymFacade facade;
-
     private final ObjectMapper json = new ObjectMapper();
-    private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new TraineeController(facade, new ProfileAccess(facade)))
-                .setControllerAdvice(new RestExceptionHandler())
-                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
-                .build();
+        authenticateAsTrainee(TRAINEE, PASSWORD);
     }
 
     @Test
@@ -67,7 +49,7 @@ class TraineeControllerTest {
         // Arrange
         var trainee = new Trainee("Jane", "Smith", true, LocalDate.of(2000, 4, 6), "Kyiv");
         trainee.getTrainers().add(trainer());
-        when(facade.selectTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
+        when(facade.selectTrainee(TRAINEE)).thenReturn(trainee);
 
         // Act
         var body = mvc.perform(get("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
@@ -81,14 +63,14 @@ class TraineeControllerTest {
                  "trainers":[{"username":"John.Brown","firstName":"John","lastName":"Brown",
                               "specialization":{"id":2,"trainingTypeName":"CARDIO"}}]}
                 """), json.readTree(body));
-        verify(facade).selectTrainee(TRAINEE, PASSWORD);
+        verify(facade).selectTrainee(TRAINEE);
         verifyNoMoreInteractions(facade);
     }
 
     @Test
     void updateTraineeReturnsUpdatedProfile() throws Exception {
         // Arrange
-        when(facade.updateTrainee(any(), any(), any(Trainee.class))).thenAnswer(call -> call.getArgument(2));
+        when(facade.updateTrainee(any(), any(Trainee.class))).thenAnswer(call -> call.getArgument(1));
 
         // Act
         var body = mvc.perform(put("/trainees/{u}", TRAINEE).header(HttpHeaders.AUTHORIZATION, basic(TRAINEE))
@@ -103,7 +85,7 @@ class TraineeControllerTest {
         var tree = json.readTree(body);
         assertEquals("Brown", tree.get("lastName").asText());
         assertEquals(false, tree.get("isActive").asBoolean());
-        verify(facade).updateTrainee(any(), any(), any(Trainee.class));
+        verify(facade).updateTrainee(any(), any(Trainee.class));
     }
 
     @Test
@@ -132,7 +114,7 @@ class TraineeControllerTest {
 
         // Assert
         result.andExpect(status().isOk());
-        verify(facade).deleteTrainee(TRAINEE, PASSWORD);
+        verify(facade).deleteTrainee(TRAINEE);
     }
 
     @Test
@@ -148,13 +130,13 @@ class TraineeControllerTest {
 
         // Assert
         result.andExpect(status().isOk());
-        verify(facade).toggleTraineeActive(TRAINEE, PASSWORD);
+        verify(facade).toggleTraineeActive(TRAINEE);
     }
 
     @Test
     void availableTrainersAreListed() throws Exception {
         // Arrange
-        when(facade.selectTrainersNotAssignedToTrainee(TRAINEE, PASSWORD)).thenReturn(List.of(trainer()));
+        when(facade.selectTrainersNotAssignedToTrainee(TRAINEE)).thenReturn(List.of(trainer()));
 
         // Act
         var body = mvc.perform(get("/trainees/{u}/available-trainers", TRAINEE)
@@ -174,7 +156,7 @@ class TraineeControllerTest {
         // Arrange
         var trainee = new Trainee("Jane", "Smith", true, null, null);
         trainee.getTrainers().add(trainer());
-        when(facade.updateTraineeTrainers(TRAINEE, PASSWORD, List.of(TRAINER))).thenReturn(trainee);
+        when(facade.updateTraineeTrainers(TRAINEE, List.of(TRAINER))).thenReturn(trainee);
 
         // Act
         var body = mvc.perform(put("/trainees/{u}/trainers", TRAINEE)
@@ -200,7 +182,7 @@ class TraineeControllerTest {
         var training = new Training(trainee, trainer(), "Run", CARDIO, LocalDate.of(2026, 4, 15), 30);
         var criteria = new TraineeTrainingCriteria(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 30),
                 TRAINER, "CARDIO");
-        when(facade.selectTraineeTrainings(TRAINEE, PASSWORD, criteria)).thenReturn(List.of(training));
+        when(facade.selectTraineeTrainings(TRAINEE, criteria)).thenReturn(List.of(training));
 
         // Act
         var body = mvc.perform(get("/trainees/{u}/trainings", TRAINEE)
@@ -228,20 +210,19 @@ class TraineeControllerTest {
         // Assert
         result.andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
-        verify(facade).login(TRAINEE, PASSWORD);
-        verifyNoMoreInteractions(facade);
+        verifyNoInteractions(facade);
     }
 
     @Test
     void invalidCredentialsForAnotherAccountStillReturnTheBasicChallenge() throws Exception {
-        doThrow(new AuthenticationException("Invalid credentials")).when(facade).login(TRAINEE, PASSWORD);
+        when(authenticationService.authenticate(TRAINEE, PASSWORD))
+                .thenThrow(new AuthenticationException("Invalid credentials"));
 
         mvc.perform(get("/trainees/{u}", "Someone.Else").header(HttpHeaders.AUTHORIZATION, basic(TRAINEE)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, BasicCredentials.CHALLENGE));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, RestExceptionHandler.BASIC_CHALLENGE));
 
-        verify(facade).login(TRAINEE, PASSWORD);
-        verifyNoMoreInteractions(facade);
+        verifyNoInteractions(facade);
     }
 
     @Test

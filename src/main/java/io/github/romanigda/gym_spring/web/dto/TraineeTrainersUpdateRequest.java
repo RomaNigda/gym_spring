@@ -1,6 +1,6 @@
 package io.github.romanigda.gym_spring.web.dto;
 
-import io.github.romanigda.gym_spring.web.auth.BasicCredentials;
+import io.github.romanigda.gym_spring.util.ServiceValidation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -11,7 +11,7 @@ import java.util.List;
 
 public record TraineeTrainersUpdateRequest(@NotNull List<@NotNull @Valid TrainerUsername> trainers) {
     public record TrainerUsername(
-            @NotBlank @Size(max = 255) @Pattern(regexp = BasicCredentials.USERNAME_PATTERN) String username
+            @NotBlank @Size(max = 255) @Pattern(regexp = ServiceValidation.USERNAME_PATTERN) String username
     ) {
     }
 }

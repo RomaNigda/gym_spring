@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ServiceValidation {
+    public static final String USERNAME_PATTERN = "[^:\\p{javaISOControl}]*";
+
     private ServiceValidation() {
     }
 

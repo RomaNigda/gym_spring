@@ -6,19 +6,10 @@ import io.github.romanigda.gym_spring.domain.Trainer;
 import io.github.romanigda.gym_spring.domain.Training;
 import io.github.romanigda.gym_spring.domain.TrainingType;
 import io.github.romanigda.gym_spring.dto.TrainerTrainingCriteria;
-import io.github.romanigda.gym_spring.facade.GymFacade;
-import io.github.romanigda.gym_spring.web.auth.BasicCredentialsArgumentResolver;
-import io.github.romanigda.gym_spring.web.auth.ProfileAccess;
-import io.github.romanigda.gym_spring.web.error.RestExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -36,24 +27,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ExtendWith(MockitoExtension.class)
-class TrainerControllerTest {
+class TrainerControllerTest extends SecurityMvcTestSupport {
     private static final String TRAINER = "John.Brown";
     private static final String PASSWORD = "example-password";
     private static final TrainingType CARDIO = new TrainingType(2L, "CARDIO");
 
-    @Mock
-    private GymFacade facade;
-
     private final ObjectMapper json = new ObjectMapper();
-    private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new TrainerController(facade, new ProfileAccess(facade)))
-                .setControllerAdvice(new RestExceptionHandler())
-                .setCustomArgumentResolvers(new BasicCredentialsArgumentResolver())
-                .build();
+        authenticateAsTrainer(TRAINER, PASSWORD);
     }
 
     @Test
@@ -61,7 +44,7 @@ class TrainerControllerTest {
         // Arrange
         var trainer = trainer();
         trainer.getTrainees().add(new Trainee("Jane", "Smith", true, null, null));
-        when(facade.selectTrainer(TRAINER, PASSWORD)).thenReturn(trainer);
+        when(facade.selectTrainer(TRAINER)).thenReturn(trainer);
 
         // Act
         var body = mvc.perform(get("/trainers/{u}", TRAINER).header(HttpHeaders.AUTHORIZATION, basic(TRAINER)))
@@ -78,8 +61,8 @@ class TrainerControllerTest {
     @Test
     void updateTrainerReturnsUpdatedProfile() throws Exception {
         // Arrange
-        when(facade.updateTrainer(any(), any(), any(Trainer.class))).thenAnswer(call -> {
-            Trainer changes = call.getArgument(2);
+        when(facade.updateTrainer(any(), any(Trainer.class))).thenAnswer(call -> {
+            Trainer changes = call.getArgument(1);
             changes.setSpecialization(CARDIO);
             return changes;
         });
@@ -95,7 +78,7 @@ class TrainerControllerTest {
 
         // Assert
         assertEquals("Green", json.readTree(body).get("lastName").asText());
-        verify(facade).updateTrainer(any(), any(), any(Trainer.class));
+        verify(facade).updateTrainer(any(), any(Trainer.class));
     }
 
     @Test
@@ -111,7 +94,7 @@ class TrainerControllerTest {
 
         // Assert
         result.andExpect(status().isOk());
-        verify(facade).toggleTrainerActive(TRAINER, PASSWORD);
+        verify(facade).toggleTrainerActive(TRAINER);
     }
 
     @Test
@@ -120,7 +103,7 @@ class TrainerControllerTest {
         var trainee = new Trainee("Jane", "Smith", true, null, null);
         var training = new Training(trainee, trainer(), "Run", CARDIO, LocalDate.of(2026, 4, 15), 30);
         var criteria = new TrainerTrainingCriteria(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 30), "Jane");
-        when(facade.selectTrainerTrainings(TRAINER, PASSWORD, criteria)).thenReturn(List.of(training));
+        when(facade.selectTrainerTrainings(TRAINER, criteria)).thenReturn(List.of(training));
 
         // Act
         var body = mvc.perform(get("/trainers/{u}/trainings", TRAINER)
@@ -146,7 +129,7 @@ class TrainerControllerTest {
 
         // Assert
         result.andExpect(status().isForbidden());
-        verify(facade).login(TRAINER, PASSWORD);
+        verifyNoInteractions(facade);
     }
 
     @Test

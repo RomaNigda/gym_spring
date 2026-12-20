@@ -150,7 +150,7 @@ scrape_configs:
 | `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username` and `password` |
 | `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username` and `password` |
 | `GET /auth/login` | HTTP Basic credentials in the `Authorization` header | `200` with an empty body |
-| `PUT /users/password` | JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
+| `PUT /users/password` | Owner HTTP Basic and JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
 | `GET /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with the profile and assigned trainers |
 | `PUT /trainees/{username}` | HTTP Basic and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
 | `DELETE /trainees/{username}` | HTTP Basic for the trainee who owns the profile | `200` with an empty body |
@@ -170,9 +170,10 @@ Trainer specialization is read-only in the profile API.
 The status endpoints require a Boolean `isActive` field. The toggle uses the current stored status.
 Deleting a trainee removes their account and related trainings.
 
-Registration endpoints are public. Password changes authenticate the account
-with the current password in the request body. Login verifies credentials using
-HTTP Basic. Use HTTPS outside local development. The response header
+Registration, Swagger and the exposed Actuator endpoints are public. Spring Security
+authenticates other requests using HTTP Basic. Profile operations require the matching
+trainee or trainer role and ownership. Password changes also verify the current password
+in the request body. Use HTTPS outside local development. The response header
 `X-Transaction-Id` correlates the request and its service logs.
 
 ```shell
@@ -201,7 +202,8 @@ GymFacade ──► AuthenticationService
 |------------------|----------------|
 | `config`         | `AppConfig` (component scan, `application.properties`, imports `HibernateConfig`); `HibernateConfig` (HikariCP `DataSource`, `Flyway` bean, `SessionFactory`, transaction manager). |
 | `web`            | REST controllers, input validation, error handling, request logging and Swagger annotations. |
-| `facade`         | `GymFacade` – entry point for controllers and the demo. Every operation except profile creation first checks the username/password. |
+| `facade`         | `GymFacade` – entry point for controllers and the demo. Controllers use method authorization based on Spring Security's authenticated user. The demo supplies credentials explicitly. |
+| `security`       | Authentication provider for database users and integration of Spring Security errors with REST error handling. |
 | `service`, `service.impl` | Business logic and `@Transactional` boundaries: `TraineeService`, `TrainerService`, `TrainingService`, `AuthenticationService`. |
 | `dao`, `dao.impl` | Persistence via Hibernate `Session` and HQL: `UserDao`, `TraineeDao`, `TrainerDao`, `TrainingDao`, `TrainingTypeDao`. |
 | `domain`         | JPA entities. |
