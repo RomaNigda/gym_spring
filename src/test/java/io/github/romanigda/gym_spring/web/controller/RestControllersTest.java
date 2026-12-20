@@ -25,8 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -39,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class RestControllersTest extends SecurityMvcTestSupport {
     private static final String LOGIN_PATH = "/auth/login";
+    private static final String LOGOUT_PATH = "/auth/logout";
     private static final String PASSWORD_PATH = "/users/password";
     private static final String USERNAME = "Oksana.Petrenko";
     private static final String PASSWORD = "generated-password";
@@ -239,6 +242,57 @@ class RestControllersTest extends SecurityMvcTestSupport {
 
         // Assert
         result.andExpect(status().isMethodNotAllowed());
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void logoutRevokesTheAuthenticatedToken() throws Exception {
+        // Arrange
+        String authorization = bearer(USERNAME);
+        var jwt = jwtDecoder.decode(authorization.substring("Bearer ".length()));
+
+        // Act
+        MvcResult result = mvc.perform(post(LOGOUT_PATH).header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andReturn();
+
+        // Assert
+        assertEquals("", result.getResponse().getContentAsString());
+        assertNull(result.getRequest().getSession(false));
+        verify(revokedTokenDao).revoke(jwt.getId(), jwt.getExpiresAt());
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void logoutRejectsMissingAndInvalidTokens() throws Exception {
+        // Arrange
+        var missingToken = post(LOGOUT_PATH);
+        var malformedToken = post(LOGOUT_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token");
+
+        // Act
+        var missingResult = mvc.perform(missingToken);
+        var malformedResult = mvc.perform(malformedToken);
+
+        // Assert
+        missingResult.andExpect(status().isUnauthorized());
+        malformedResult.andExpect(status().isUnauthorized());
+        verifyNoInteractions(revokedTokenDao, facade);
+    }
+
+    @Test
+    void logoutRejectsAnAlreadyRevokedToken() throws Exception {
+        // Arrange
+        String authorization = bearer(USERNAME);
+        var jwt = jwtDecoder.decode(authorization.substring("Bearer ".length()));
+        when(revokedTokenDao.isRevoked(jwt.getId())).thenReturn(true);
+
+        // Act
+        var result = mvc.perform(post(LOGOUT_PATH).header(HttpHeaders.AUTHORIZATION, authorization));
+
+        // Assert
+        result.andExpect(status().isUnauthorized());
+        verify(revokedTokenDao, never()).revoke(anyString(), any());
         verifyNoInteractions(facade);
     }
 

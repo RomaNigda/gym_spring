@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,7 +19,12 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
+import org.springframework.security.web.authentication.logout.LogoutHandler;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -41,6 +47,21 @@ public class SecurityConfig {
     @Bean
     public AuthenticationManager authenticationManager(GymAuthenticationProvider provider) {
         return new ProviderManager(provider);
+    }
+
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    public LogoutHandler jwtLogoutHandler(JwtTokenService jwtTokenService) {
+        var contextLogoutHandler = new SecurityContextLogoutHandler();
+        contextLogoutHandler.setSecurityContextRepository(new NullSecurityContextRepository());
+        return new CompositeLogoutHandler(
+                (request, response, authentication) -> {
+                    if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+                        throw new AuthenticationCredentialsNotFoundException("Authentication required");
+                    }
+                    jwtTokenService.revoke(jwt.getToken());
+                },
+                contextLogoutHandler);
     }
 
     @Bean
@@ -67,6 +88,7 @@ public class SecurityConfig {
         return statelessApi(http)
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/logout").authenticated()
                         .requestMatchers("/trainees/**").hasRole("TRAINEE")
                         .requestMatchers("/trainers/**").hasRole("TRAINER")
                         .requestMatchers(HttpMethod.POST, "/trainings").hasRole("TRAINER")
@@ -83,6 +105,7 @@ public class SecurityConfig {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
+                // The REST logout endpoint invokes jwtLogoutHandler after bearer authentication.
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable);

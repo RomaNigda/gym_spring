@@ -2,6 +2,7 @@ package io.github.romanigda.gym_spring.security;
 
 import io.github.romanigda.gym_spring.config.JwtConfig;
 import io.github.romanigda.gym_spring.config.JwtProperties;
+import io.github.romanigda.gym_spring.dao.RevokedTokenDao;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,12 +46,15 @@ class JwtTokenServiceTest {
     @Mock
     private UserDao userDao;
 
+    @Mock
+    private RevokedTokenDao revokedTokenDao;
+
     private final JwtConfig config = new JwtConfig();
     private JwtTokenService tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new JwtTokenService(config.jwtEncoder(KEY), PROPERTIES, CLOCK, userDao);
+        tokenService = new JwtTokenService(config.jwtEncoder(KEY), PROPERTIES, CLOCK, userDao, revokedTokenDao);
     }
 
     @Test
@@ -120,6 +129,47 @@ class JwtTokenServiceTest {
         assertEquals(PRINCIPAL.username(), authentication.getName());
         assertEquals(PRINCIPAL.authorities(), authentication.getAuthorities());
         assertThrows(InvalidBearerTokenException.class, () -> tokenService.authenticate(jwt));
+    }
+
+    @Test
+    void logoutStoresOnlyTheTokenIdentifierAndExpiration() {
+        // Arrange
+        var jwt = config.jwtDecoder(KEY, PROPERTIES, CLOCK).decode(tokenService.issue(PRINCIPAL).getTokenValue());
+
+        // Act
+        tokenService.revoke(jwt);
+
+        // Assert
+        verify(revokedTokenDao).deleteExpired(NOW);
+        verify(revokedTokenDao).revoke(jwt.getId(), jwt.getExpiresAt());
+    }
+
+    @Test
+    void logoutDoesNotStoreAnExpiredToken() {
+        // Arrange
+        var jwt = config.jwtDecoder(KEY, PROPERTIES, CLOCK).decode(tokenService.issue(PRINCIPAL).getTokenValue());
+        Clock expiredClock = Clock.fixed(NOW.plusSeconds(1800), ZoneOffset.UTC);
+        var expiredTokenService = new JwtTokenService(config.jwtEncoder(KEY), PROPERTIES, expiredClock, userDao, revokedTokenDao);
+
+        // Act
+        expiredTokenService.revoke(jwt);
+
+        // Assert
+        verify(revokedTokenDao).deleteExpired(expiredClock.instant());
+        verify(revokedTokenDao, never()).revoke(anyString(), any());
+    }
+
+    @Test
+    void rejectsRevokedTokensBeforeLookingUpTheAccount() {
+        // Arrange
+        var jwt = config.jwtDecoder(KEY, PROPERTIES, CLOCK).decode(tokenService.issue(PRINCIPAL).getTokenValue());
+        when(revokedTokenDao.isRevoked(jwt.getId())).thenReturn(true);
+
+        // Act
+        assertThrows(InvalidBearerTokenException.class, () -> tokenService.authenticate(jwt));
+
+        // Assert
+        verifyNoInteractions(userDao);
     }
 
     @Test

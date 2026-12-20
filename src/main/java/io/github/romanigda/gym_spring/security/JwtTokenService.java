@@ -1,6 +1,7 @@
 package io.github.romanigda.gym_spring.security;
 
 import io.github.romanigda.gym_spring.config.JwtProperties;
+import io.github.romanigda.gym_spring.dao.RevokedTokenDao;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.User;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -25,12 +26,15 @@ public class JwtTokenService {
     private final JwtProperties properties;
     private final Clock clock;
     private final UserDao userDao;
+    private final RevokedTokenDao revokedTokenDao;
 
-    public JwtTokenService(JwtEncoder jwtEncoder, JwtProperties properties, Clock clock, UserDao userDao) {
+    public JwtTokenService(JwtEncoder jwtEncoder, JwtProperties properties, Clock clock, UserDao userDao,
+                           RevokedTokenDao revokedTokenDao) {
         this.jwtEncoder = jwtEncoder;
         this.properties = properties;
         this.clock = clock;
         this.userDao = userDao;
+        this.revokedTokenDao = revokedTokenDao;
     }
 
     public Jwt issue(GymPrincipal principal) {
@@ -51,6 +55,9 @@ public class JwtTokenService {
 
     @Transactional(readOnly = true)
     public JwtAuthenticationToken authenticate(Jwt jwt) {
+        if (revokedTokenDao.isRevoked(jwt.getId())) {
+            throw new InvalidBearerTokenException("Invalid token");
+        }
         String username = jwt.getClaimAsString("username");
         if (!StringUtils.hasText(username)) {
             throw new InvalidBearerTokenException("Invalid token");
@@ -62,5 +69,14 @@ public class JwtTokenService {
             throw new InvalidBearerTokenException("Invalid token");
         }
         return new JwtAuthenticationToken(jwt, principal.authorities(), principal.username());
+    }
+
+    @Transactional
+    public void revoke(Jwt jwt) {
+        Instant now = clock.instant();
+        revokedTokenDao.deleteExpired(now);
+        if (jwt.getExpiresAt().isAfter(now)) {
+            revokedTokenDao.revoke(jwt.getId(), jwt.getExpiresAt());
+        }
     }
 }

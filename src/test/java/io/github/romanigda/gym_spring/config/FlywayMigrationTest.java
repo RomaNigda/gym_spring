@@ -3,6 +3,7 @@ package io.github.romanigda.gym_spring.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.romanigda.gym_spring.dao.RevokedTokenDao;
 import io.github.romanigda.gym_spring.GymSpringApplication;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
@@ -40,6 +41,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.hibernate5.LocalSessionFactoryBean;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -56,6 +58,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -141,6 +144,8 @@ class FlywayMigrationTest {
         assertEquals(0, secondMigration.migrationsExecuted);
         assertEquals(1, queryLong("SELECT count(*) FROM flyway_schema_history"
                 + " WHERE version = '1' AND type = 'SQL' AND success"));
+        assertEquals(1, queryLong("SELECT count(*) FROM flyway_schema_history"
+                + " WHERE version = '2' AND type = 'SQL' AND success"));
     }
 
     @Test
@@ -175,6 +180,21 @@ class FlywayMigrationTest {
         assertEquals(1, queryLong("SELECT count(*) FROM flyway_schema_history"
                 + " WHERE version = '1' AND type = 'SQL' AND success"));
         assertEquals(0, repeatedMigration.migrationsExecuted);
+    }
+
+    @Test
+    void addsRevokedTokensToADatabaseWithVersionOneAlreadyApplied() throws SQLException {
+        // Arrange
+        Flyway.configure().dataSource(schemaDataSource).target("1").load().migrate();
+        var context = newApplicationContext();
+
+        // Act
+        context.refresh();
+
+        // Assert
+        assertEquals(DEFAULT_TYPES, trainingTypeNames());
+        assertEquals(1, queryLong("SELECT count(*) FROM flyway_schema_history WHERE version = '2' AND success"));
+        assertEquals(0, queryLong("SELECT count(*) FROM revoked_tokens"));
     }
 
     @Test
@@ -538,6 +558,84 @@ class FlywayMigrationTest {
     }
 
     @Test
+    void revokesOnlyThePresentedTokenAndPersistsRevocationAcrossRestarts() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            String revokedAuthorization;
+            String retainedAuthorization;
+            try (var context = startWebApplication()) {
+                // Arrange
+                String baseUrl = "http://127.0.0.1:" + context.getWebServer().getPort();
+                var registration = context.getBean(GymFacade.class)
+                        .createTrainee(new Trainee("Jane", "Smith", true, null, null));
+                HttpRequest login = loginRequest(baseUrl, registration.profile().getUsername(), registration.generatedPassword());
+                var json = new ObjectMapper();
+                var firstLogin = client.send(login, HttpResponse.BodyHandlers.ofString());
+                var secondLogin = client.send(login, HttpResponse.BodyHandlers.ofString());
+                String firstToken = json.readTree(firstLogin.body()).path("accessToken").asText();
+                String secondToken = json.readTree(secondLogin.body()).path("accessToken").asText();
+                revokedAuthorization = "Bearer " + firstToken;
+                retainedAuthorization = "Bearer " + secondToken;
+                var decoder = context.getBean(JwtDecoder.class);
+                String firstId = decoder.decode(firstToken).getId();
+                String secondId = decoder.decode(secondToken).getId();
+                execute("INSERT INTO revoked_tokens (token_id, expires_at) VALUES ('expired-test-token', CURRENT_TIMESTAMP - INTERVAL '1 second')");
+
+                HttpRequest logout = HttpRequest.newBuilder(URI.create(baseUrl + "/auth/logout"))
+                        .header(HttpHeaders.AUTHORIZATION, revokedAuthorization)
+                        .POST(HttpRequest.BodyPublishers.noBody()).build();
+                var protectedUri = URI.create(baseUrl + "/training-types");
+                HttpRequest firstRequest = HttpRequest.newBuilder(protectedUri)
+                        .header(HttpHeaders.AUTHORIZATION, revokedAuthorization).build();
+                HttpRequest secondRequest = HttpRequest.newBuilder(protectedUri)
+                        .header(HttpHeaders.AUTHORIZATION, retainedAuthorization).build();
+
+                // Act
+                var beforeLogout = client.send(firstRequest, HttpResponse.BodyHandlers.discarding());
+                var concurrentLogouts = List.of(
+                        client.sendAsync(logout, HttpResponse.BodyHandlers.discarding()),
+                        client.sendAsync(logout, HttpResponse.BodyHandlers.discarding()));
+                CompletableFuture.allOf(concurrentLogouts.toArray(CompletableFuture[]::new)).get(20, TimeUnit.SECONDS);
+                var afterLogout = client.send(firstRequest, HttpResponse.BodyHandlers.discarding());
+                var otherSession = client.send(secondRequest, HttpResponse.BodyHandlers.discarding());
+                var repeatedLogout = client.send(logout, HttpResponse.BodyHandlers.discarding());
+
+                var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+                RevokedTokenDao revokedTokens = context.getBean(RevokedTokenDao.class);
+                List<Boolean> revocations = transaction.execute(status -> List.of(
+                        revokedTokens.isRevoked(firstId), revokedTokens.isRevoked(secondId),
+                        revokedTokens.isRevoked("expired-test-token")));
+
+                // Assert
+                assertEquals(200, firstLogin.statusCode());
+                assertEquals(200, secondLogin.statusCode());
+                assertNotEquals(firstId, secondId);
+                assertEquals(200, beforeLogout.statusCode());
+                var logoutStatuses = concurrentLogouts.stream().map(future -> future.join().statusCode()).toList();
+                assertTrue(logoutStatuses.contains(200));
+                assertTrue(logoutStatuses.stream().allMatch(status -> status == 200 || status == 401));
+                assertEquals(401, afterLogout.statusCode());
+                assertEquals(200, otherSession.statusCode());
+                assertEquals(401, repeatedLogout.statusCode());
+                assertEquals(List.of(true, false, false), revocations);
+                assertEquals(1, queryLong("SELECT count(*) FROM revoked_tokens"));
+            }
+
+            try (var restartedContext = startWebApplication()) {
+                // Act
+                var protectedUri = URI.create("http://127.0.0.1:" + restartedContext.getWebServer().getPort() + "/training-types");
+                var revokedAfterRestart = client.send(HttpRequest.newBuilder(protectedUri)
+                        .header(HttpHeaders.AUTHORIZATION, revokedAuthorization).build(), HttpResponse.BodyHandlers.discarding());
+                var retainedAfterRestart = client.send(HttpRequest.newBuilder(protectedUri)
+                        .header(HttpHeaders.AUTHORIZATION, retainedAuthorization).build(), HttpResponse.BodyHandlers.discarding());
+
+                // Assert
+                assertEquals(401, revokedAfterRestart.statusCode());
+                assertEquals(200, retainedAfterRestart.statusCode());
+            }
+        }
+    }
+
+    @Test
     void reportsReadinessForMigrationAndPersistenceFailures() throws Exception {
         try (var context = startWebApplication(); var client = HttpClient.newHttpClient()) {
             int port = context.getWebServer().getPort();
@@ -686,6 +784,7 @@ class FlywayMigrationTest {
                 "gym.datasource.url", schemaUrl,
                 "gym.datasource.username", username,
                 "gym.datasource.password", password,
+                "gym.security.jwt.secret", Base64.getEncoder().encodeToString(new byte[32]),
                 "db.pool.max-size", "2",
                 "hibernate.show_sql", "false",
                 "hibernate.format_sql", "false"));

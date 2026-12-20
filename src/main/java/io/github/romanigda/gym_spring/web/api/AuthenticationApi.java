@@ -10,8 +10,11 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import java.security.Principal;
@@ -25,6 +28,16 @@ public interface AuthenticationApi {
                     @ApiResponse(responseCode = "401", description = "Invalid credentials or temporarily locked account")
             })
     ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request);
+
+    @Operation(summary = "Log out and revoke the current JWT access token",
+            security = @SecurityRequirement(name = "bearerAuth"),
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Access token revoked", content = @Content),
+                    @ApiResponse(responseCode = "401", description = "Missing or invalid access token")
+            })
+    ResponseEntity<Void> logout(@Parameter(hidden = true) Authentication authentication,
+                                @Parameter(hidden = true) HttpServletRequest request,
+                                @Parameter(hidden = true) HttpServletResponse response);
 
     @Operation(summary = "Change the password",
             description = "Requires authentication and verifies the old password of the authenticated account.",

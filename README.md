@@ -150,6 +150,7 @@ scrape_configs:
 | `POST /trainees` | JSON `firstName`, `lastName`, optional `dateOfBirth` (ISO date) and `address` | `201` with generated `username`, `password` and JWT access token |
 | `POST /trainers` | JSON `firstName`, `lastName`, `specialization` (training type ID) | `201` with generated `username`, `password` and JWT access token |
 | `POST /auth/login` | JSON `username`, `password` | `200` with JWT access token |
+| `POST /auth/logout` | Bearer JWT | `200` with an empty body; revokes the presented access token |
 | `PUT /users/password` | Owner Bearer JWT and JSON `username`, `oldPassword`, `newPassword` | `200` with an empty body. Incorrect current credentials return `403`. |
 | `GET /trainees/{username}` | Bearer JWT for the trainee who owns the profile | `200` with the profile and assigned trainers |
 | `PUT /trainees/{username}` | Bearer JWT and JSON `firstName`, `lastName`, `isActive`, optional `dateOfBirth` and `address` | `200` with the updated profile, `username`, and assigned trainers |
@@ -185,10 +186,16 @@ accounts receive HTTP `401`; attempts during the lock do not extend its duration
 A successful login or an expired lock resets the counter. Previously issued JWTs remain
 valid while an account is temporarily blocked. Password changes and account deletion invalidate old tokens.
 
+Logging out revokes the JWT presented in the request. Its unique `jti` and expiration
+are persisted in the `revoked_tokens` table, and a revoked token receives HTTP `401`
+on subsequent requests. Other active tokens for that account remain valid. Each logout
+removes revocation records whose tokens have expired.
+
 ```shell
 curl -i -H 'Content-Type: application/json' --data '{"firstName":"Jane","lastName":"Smith"}' http://localhost:8080/trainees
 curl -i -H 'Content-Type: application/json' --data '{"username":"Jane.Smith","password":"<generated password>"}' http://localhost:8080/auth/login
 curl -i -H 'Authorization: Bearer <accessToken>' http://localhost:8080/training-types
+curl -i -X POST -H 'Authorization: Bearer <accessToken>' http://localhost:8080/auth/logout
 ```
 
 ## JWT configuration
@@ -260,7 +267,7 @@ GymFacade ──► AuthenticationService
 - Flyway runs on startup (`Flyway` bean with `initMethod = "migrate"`), before Hibernate
   initializes (`sessionFactory` is `@DependsOn("flyway")`). Migrations live in
   `src/main/resources/db/migration`; `V1__create_training_types.sql` creates and fills
-  `training_type`.
+  `training_type`. `V2__create_revoked_tokens.sql` creates the JWT revocation table.
 - Existing databases created without Flyway are baselined at version 0, so V1 still runs
   for them without replacing existing training types. Add new versioned migrations instead
   of editing applied ones.

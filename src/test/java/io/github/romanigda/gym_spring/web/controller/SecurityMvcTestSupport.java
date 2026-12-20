@@ -2,6 +2,7 @@ package io.github.romanigda.gym_spring.web.controller;
 
 import io.github.romanigda.gym_spring.config.JwtConfig;
 import io.github.romanigda.gym_spring.config.SecurityConfig;
+import io.github.romanigda.gym_spring.dao.RevokedTokenDao;
 import io.github.romanigda.gym_spring.dao.UserDao;
 import io.github.romanigda.gym_spring.domain.Trainee;
 import io.github.romanigda.gym_spring.domain.Trainer;
@@ -36,6 +37,9 @@ abstract class SecurityMvcTestSupport {
 
     @MockitoBean
     protected UserDao userDao;
+
+    @MockitoBean
+    protected RevokedTokenDao revokedTokenDao;
 
     @Autowired
     protected JwtTokenService jwtTokenService;
